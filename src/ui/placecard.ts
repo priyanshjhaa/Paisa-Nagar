@@ -1,3 +1,4 @@
+import { phone } from '../screen'
 import type { Post } from '../game/crowd'
 import type { P } from '../game/iso'
 import { PLACES } from './places'
@@ -28,7 +29,7 @@ export class PlaceCard {
       <div class="send"><button data-move="-1" aria-label="Take money back">−</button><output></output><button data-move="1" aria-label="Send money here">+</button></div>`
     this.el.hidden = false
     this.refresh()
-    if (innerWidth >= 820) {
+    if (!phone()) {
       const { offsetWidth: w, offsetHeight: h } = this.el
       const x = at.x + 60 + w > innerWidth - 12 ? at.x - w - 60 : at.x + 60
       this.el.style.left = `${Math.max(12, x)}px`

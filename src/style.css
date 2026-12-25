@@ -240,7 +240,7 @@ body.month #phase { display: none; }
 .cabinet ul { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; }
 .cabinet li { display: flex; gap: 12px; align-items: center; } .cabinet li b, .cabinet li span { display: block; } .cabinet li span { font-size: 14px; line-height: 1.3; } .cabinet li .hint { font-size: 13px; }
 
-@media (max-width: 819px) {
+@media (max-width: 819px), (max-height: 519px) and (min-width: 560px) {
   .speaker { left: 10px; top: 72px; width: 34px; height: 34px; } .speaker.book { left: 50px; font-size: 19px; }
   .tracker { left: 8px; top: 8px; transform: none; width: calc(100vw - 194px); padding: 5px 8px 3px; border-width: 2px; border-radius: 13px; box-shadow: none; text-align: left; }
   .tracker ol { gap: 4px; } .tracker li { flex: 1; height: 7px; padding: 0; font-size: 0; border-radius: 4px; } .tracker p { min-width: 0; font-size: 13px; line-height: 1.15; margin-top: 4px; min-height: 30px; } body.month .board { display: none; }
@@ -271,5 +271,21 @@ body.month #phase { display: none; }
   .posts { bottom: 188px; } .posts h2, #scale { display: none; } .row:first-of-type { border: 0; } .row { padding: 3px 0; }
   .paper { padding: 14px 16px 0; } .paper .choices { gap: 6px; padding: 8px 0 10px; } .paper .choices button { flex-basis: 130px; font-size: 15px; padding: 8px 8px 6px; } .paper h1 { font-size: 26px; } .paper header { grid-template-columns: 1fr; text-align: center; } .paper header span { display: none; }
   .cols { columns: 1; }
+}
+/* A phone on its side: the plan goes beside the town */
+@media (max-height: 519px) and (min-width: 560px) {
+  .tracker { width: 290px; } .tracker p { min-height: 0; }
+  .posts, .chowk { left: auto; right: 8px; width: 338px; padding: 4px 11px; border-radius: 14px; }
+  .posts { bottom: 154px; } .row { padding: 1px 0; grid-template-columns: minmax(0, 1fr) 34px 62px 34px; } .row button { height: 32px; } .row input { height: 30px; } .row .who { font-size: 14px; } .row .who span { font-size: 11px; margin-left: 4px; } .row small { font-size: 11px; }
+  .chowk > b { font-size: 21px; } .chowk p { font-size: 12px; min-height: 30px; line-height: 1.2; } .meter { height: 8px; margin: 2px 0 4px; } .chowk .go { padding: 5px; margin: 2px 0 4px; font-size: 16px; }
+  body.planning .worth { right: 356px; } .place { right: auto; width: 300px; top: 112px; } body.future .place { top: 112px; }
+  .dreambar { right: auto; width: 290px; bottom: 8px; padding: 6px 11px; } .dreambar dl { margin: 4px 0 2px; } .dreambar dl div { font-size: 12px; } .dreambar ol { font-size: 11px; }
+  .reading { left: auto; width: 270px; } .tweaks { right: auto; width: 330px; bottom: 108px; max-height: calc(100dvh - 116px); }
+}
+@media (max-height: 519px) and (min-width: 560px) and (max-width: 819px) { body.planning .worth { display: none; } }
+/* The smallest phones */
+@media (max-width: 374px) {
+  .row { grid-template-columns: minmax(0, 1fr) 34px 60px 34px; } .row .who { font-size: 14px; } .row .who span { display: none; } .row small { white-space: normal; }
+  .two .alt { min-width: 0; white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { .paper { animation: none; } .hit span { animation: none; } .pop span { animation: hold 1.9s forwards; } @keyframes hold { to { opacity: 1 } } }

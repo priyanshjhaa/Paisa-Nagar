@@ -1,6 +1,7 @@
 import { monthLabel, spoken } from '../engine/format'
 import { NOTHING, YEARS, type Guesses, type Habits, type WhatIf } from '../engine/future'
 import { parseRupees, plain } from '../engine/format'
+import { phone } from '../screen'
 import { open } from './open'
 
 export interface Reading {
@@ -35,7 +36,7 @@ export class TimePanel {
   constructor(h: Hooks, has: { eating: boolean; loan: boolean }) {
     this.el.className = 'travel'
     this.el.innerHTML = `
-      <details class="tweaks" ${innerWidth >= 820 ? 'open' : ''}><summary><h2>Change a habit</h2></summary>
+      <details class="tweaks" ${!phone() ? 'open' : ''}><summary><h2>Change a habit</h2></summary>
         ${pick('extraSip', 'SIP each month', amounts([0, 1000, 2000, 5000, 10000, 20000]))}
         ${pick('stepUp', 'Raise the SIP yearly', [['0', 'No'], ['0.05', 'By 5%'], ['0.1', 'By 10%'], ['0.15', 'By 15%']])}
         ${has.loan ? pick('extraLoan', 'Extra on the loan', amounts([0, 1000, 2000, 5000, 10000, 20000])) : ''}

@@ -91,7 +91,7 @@ export class Hud {
       else li.removeAttribute('aria-current')
     })
   }
-  planning(on: boolean) { $('.posts').hidden = $('.chowk').hidden = $('#menu').hidden = !on }
+  planning(on: boolean) { document.body.classList.toggle('planning', on); $('.posts').hidden = $('.chowk').hidden = $('#menu').hidden = !on }
   /** The night's chappal count, or null to put it away. */
   hits(n: number | null) {
     $('#hits').hidden = n === null

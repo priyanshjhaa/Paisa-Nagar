@@ -36,6 +36,22 @@ describe('resolveMonth', () => {
     expect(s.closing).toMatchObject({ chowk: 0, wall: 31000, card: 0 })
   })
 
+  it('only prints new card debt as news', () => {
+    const owing = { ...t, card: 4000 }
+    const calm = writePaper(resolveMonth(owing, m, none))
+    expect(calm.headline).not.toMatch(/Swipes Card/)
+    expect(calm.stories.map((s) => s.body).join()).toContain('₹4,000 from earlier is still unpaid')
+    const broke = writePaper(resolveMonth(owing, m, choices[3]))
+    expect(broke.headline).toMatch(/Swipes Card/)
+    expect(broke.deck).toBe('The Chowk and the Wall both ran dry. ₹19,000 went on credit.')
+    // the player types a higher card balance although the bank never ran dry
+    const r = resolveMonth(t, m, none)
+    expect(writePaper({ ...r, closing: { ...r.closing, card: 2500 } }).deck).toBe('The card is owed ₹2,500 more than last month.')
+    // part of the old balance was paid off
+    const less = resolveMonth(owing, m, none)
+    expect(writePaper({ ...less, closing: { ...less.closing, card: 1000 } }).stories.map((s) => s.body).join()).toContain('down ₹3,000 this month')
+  })
+
   it('never counts idle erosion as lost rupees', () => {
     const r = resolveMonth(t, m, none)
     expect(r.idleErosion).toBeGreaterThan(0)

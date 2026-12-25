@@ -1,4 +1,5 @@
 import { Application, Container, Graphics, Polygon, Sprite, TextureSource } from 'pixi.js'
+import { phone, sideways } from '../screen'
 import { Backdrop } from './backdrop'
 import type { Post } from './crowd'
 import { box, faceL, faceR, ground, iso, quad, shade, type P } from './iso'
@@ -119,8 +120,8 @@ export class Scene {
 
   fit() {
     const w = innerWidth, h = innerHeight
-    const narrow = w < 820
-    const roomH = narrow ? h - 400 : h - 20
+    const narrow = phone()
+    const roomH = sideways() ? h - 70 : narrow ? h - 400 : h - 20
     // Time travel (headroom) compares the whole skyline, so there everything stays in view.
     this.roams = narrow && !this.headroom
     const whole = Math.min(w / 636, roomH / 410)
@@ -130,7 +131,7 @@ export class Scene {
     this.app.canvas.style.width = `${Math.ceil(w / this.scale) * this.scale}px`
     this.app.canvas.style.height = `${Math.ceil(h / this.scale) * this.scale}px`
     if (this.roams) return this.aim(1)
-    const top = narrow ? (this.headroom || 80 + Math.max(0, roomH - 80 - 410 * this.scale) / 2) / this.scale + 74 : (h / this.scale - 410) / 2 + 74
+    const top = narrow && !sideways() ? (this.headroom || 80 + Math.max(0, roomH - 80 - 410 * this.scale) / 2) / this.scale + 74 : ((sideways() && this.headroom ? h - 100 : h) / this.scale - 410) / 2 + 74
     this.root.position.set(Math.round(w / this.scale / 2 - 16), Math.round(top))
   }
   /** Turns the phone camera towards a spot, or keeps it on something that moves. */
@@ -143,9 +144,15 @@ export class Scene {
   /** True just after a drag, so letting go does not count as a tap. */
   get dragged() { return performance.now() - this.movedAt < 250 }
 
+  /** The part of the screen not covered by panels, in town pixels. Sideways, the plan sits on the right. */
+  private free() {
+    const side = sideways()
+    const right = side && this.dock > 300 ? 346 : 0
+    return { w: (innerWidth - right) / this.scale, top: (side ? 50 : this.lid) / this.scale, bottom: (innerHeight - (side ? 8 : this.dock)) / this.scale }
+  }
   /** Where the town must sit for a point to be in the middle of the free space, without showing past its edges. */
   private seat(p: P): P {
-    const w = innerWidth / this.scale, top = this.lid / this.scale, bottom = (innerHeight - this.dock) / this.scale
+    const { w, top, bottom } = this.free()
     const fit = (want: number, lo: number, hi: number, a: number, b: number) => (b - a >= hi - lo ? (a + b - lo - hi) / 2 : Math.max(b - hi, Math.min(a - lo, want)))
     return { x: fit(w / 2 - p.x, -300, 344, 0, w), y: fit((top + bottom) / 2 - p.y, -84, 326, top, bottom) }
   }
@@ -191,7 +198,8 @@ export class Scene {
         return
       }
       going = true
-      const mid = { x: innerWidth / this.scale / 2, y: (this.lid + innerHeight - this.dock) / this.scale / 2 }
+      const { w, top, bottom } = this.free()
+      const mid = { x: w / 2, y: (top + bottom) / 2 }
       const x = from.at.x + dx / this.scale, y = from.at.y + dy / this.scale
       const seat = this.seat({ x: mid.x - x, y: mid.y - y })
       this.held = { x: mid.x - seat.x, y: mid.y - seat.y }

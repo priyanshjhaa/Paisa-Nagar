@@ -19,15 +19,18 @@ export function writePaper(r: MonthResult): Paper {
   const surprise = surprises.reduce((s, x) => s + x.paid, 0)
   const cover = monthsOfCover(closing.wall, month).toFixed(1)
   const invested = a.sip + a.stocks
+  // Only new debt is news. A balance carried over from before gets its own small story.
+  const borrowed = closing.card - r.opening.card
+  const ranDry = r.attacks.some((x) => x.onCard > 0)
   // Headlines judge amounts against this salary, not a fixed number.
   const big = Math.max(1000, month.salary * 0.1)
   const wedding = surprises.some((x) => /wedding|baraat|shaadi/i.test(x.bill.name))
 
   let headline: string
   let deck: string
-  if (closing.card > 0) {
+  if (borrowed > 0) {
     headline = 'Mayor Swipes Card, Hopes Nobody Noticed'
-    deck = `The Chowk and the Wall both ran dry. ${rupees(closing.card)} went on credit.`
+    deck = ranDry ? `The Chowk and the Wall both ran dry. ${rupees(borrowed)} went on credit.` : `The card is owed ${rupees(borrowed)} more than last month.`
   } else if (fromWall > 0) {
     headline = `Wall Breached! Mayor Blames ${wedding ? 'Wedding Season' : 'Everyone Else'}`
     deck = `Monsters found an empty Chowk and took ${rupees(fromWall)} from the emergency fund.`
@@ -50,6 +53,11 @@ export function writePaper(r: MonthResult): Paper {
     stories.push({
       title: `Scouts "Did Not See ${wedding ? 'Baraat' : 'It'} Coming"`,
       body: `${surprises.map((x) => x.bill.name).join(', ')} cost ${rupees(surprise)} that was in nobody's forecast.${wedding ? ' The band played on.' : ''}`,
+    })
+  if (closing.card > 0 && borrowed <= 0)
+    stories.push({
+      title: 'Card Vampire Still at the Gate',
+      body: `${rupees(closing.card)} from earlier is still unpaid on the credit card${borrowed < 0 ? `, down ${rupees(-borrowed)} this month` : ''}. Card interest is usually the costliest kind.`,
     })
   if (a.prepay > 0)
     stories.push({

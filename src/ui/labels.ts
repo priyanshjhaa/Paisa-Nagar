@@ -1,4 +1,5 @@
 import type { P } from '../game/iso'
+import { phone, sideways } from '../screen'
 
 /** Crisp text floating above the pixel canvas. */
 export class Labels {
@@ -10,7 +11,7 @@ export class Labels {
   private put(el: HTMLElement, p: P) {
     const s = this.toScreen(p)
     // a building's sign leaves the screen with its building; anything being said stays readable
-    if (el.classList.contains('sign')) el.style.visibility = s.x < 0 || s.x > innerWidth || (innerWidth < 820 && s.y < 140) ? 'hidden' : ''
+    if (el.classList.contains('sign')) el.style.visibility = s.x < 0 || s.x > innerWidth || (phone() && s.y < (sideways() ? 70 : 140)) ? 'hidden' : ''
     const half = el.offsetWidth / 2
     const x = Math.max(half + 6, Math.min(innerWidth - half - 6, s.x))
     const y = Math.max(el.offsetHeight + 6, s.y)
