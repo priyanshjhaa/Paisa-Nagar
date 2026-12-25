@@ -274,6 +274,7 @@ export class Game {
   }
 
   private async openGuide(tour: boolean) {
+    if (this.paused) return 'close' // already on its way
     this.paused = true
     try {
       this.art ??= await this.drawArt()
