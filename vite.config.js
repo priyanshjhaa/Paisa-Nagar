@@ -12,6 +12,10 @@ const headers = Object.fromEntries(everywhere.split('\n').slice(1).filter((l) =>
 const site = (process.env.SITE_URL || 'https://paisa-nagar.priyanshjhaa17.workers.dev').replace(/\/$/, '')
 
 export default defineConfig({
+  // Do not give these files a long Cache-Control. While an update spreads, the host can answer a new file name
+  // with index.html, and a browser told to keep that would show a blank page for as long as it was told to.
+  // The name is not 'assets' because some browsers kept such an answer under that path.
+  build: { assetsDir: 'files' },
   preview: { port: 4183, strictPort: true, headers },
   plugins: [{ name: 'site-address', transformIndexHtml: (html) => html.replaceAll('%SITE%', site) }],
 })

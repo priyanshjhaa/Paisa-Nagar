@@ -289,3 +289,6 @@ body.month #phase { display: none; }
   .two .alt { min-width: 0; white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { .paper { animation: none; } .hit span { animation: none; } .pop span { animation: hold 1.9s forwards; } @keyframes hold { to { opacity: 1 } } }
+
+/* Until the game starts */
+#wait { position: fixed; inset: 40% 24px auto; text-align: center; font-size: 20px; }
