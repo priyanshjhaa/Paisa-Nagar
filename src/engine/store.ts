@@ -35,4 +35,7 @@ export function backupDue(s: Save, last: string | null, now = new Date()) {
   const then = last ? Date.parse(`${last}T00:00`) : NaN
   return !(now.getTime() - then < 30 * 864e5)
 }
-export const markBackup = (day: string, box: Storage = localStorage) => box.setItem(BACKED_UP, day)
+/** Only a reminder date, so a browser that refuses to store it must not stop the game. */
+export function markBackup(day: string, box: Storage = localStorage) {
+  try { box.setItem(BACKED_UP, day) } catch { /* the reminder simply stays */ }
+}

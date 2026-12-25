@@ -311,7 +311,9 @@ export async function backupRoom(s: Save | null): Promise<Save | 'erased' | null
     const r = restored!
     const sure = await open('ask', `<h2>Restore this town?</h2><p>Net worth ${rupees(netWorth(townFrom(r)))}, ${r.history.length} month${r.history.length === 1 ? '' : 's'} played, ${monthLabel(r.nextMonth)} up next.</p>
       ${s ? '<p>It will replace the town in this browser now.</p>' : ''}<div class="choices"><button class="alt" value="no">Cancel</button><button class="go" value="yes">Restore</button></div>`)
-    return sure === 'yes' ? r : backupRoom(s)
+    if (sure !== 'yes') return backupRoom(s)
+    markBackup(today()) // the file just used is a backup of exactly this town
+    return r
   }
   if (v === 'erase') {
     const sure = await open('ask', `<h2>Erase your town?</h2><p>All balances and ${s!.history.length} month${s!.history.length === 1 ? '' : 's'} of history will be deleted from this browser. Only a backup file can bring them back.</p>
