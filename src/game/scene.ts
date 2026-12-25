@@ -16,8 +16,8 @@ export class Scene {
   bro = this.person(bro, 13.2, 4.6)
   train = new Container()
   cannon = new Container()
-  private sip = this.thing(13.6)
-  private towers = this.thing(15.6)
+  sip = this.thing(13.6)
+  towers = this.thing(15.6)
   private wall: Graphics[] = []
   private cow = this.person(cow, 9, 13.6)
   private auto = this.thing(0)

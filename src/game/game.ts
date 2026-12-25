@@ -3,11 +3,12 @@ import { rupees, signed } from '../engine/format'
 import { citizenValue, expectedBills, monthsOfCover, netWorth, resolveMonth } from '../engine/month'
 import { writePaper } from '../engine/paper'
 import { sampleMonth, sampleTown } from '../engine/sample'
-import type { Allocation, Attack, Town } from '../engine/types'
+import type { Allocation, Attack, BillId, Town } from '../engine/types'
 import { intro, newspaper } from '../ui/dialogs'
 import { Hud, type Slot } from '../ui/hud'
 import { Labels } from '../ui/labels'
 import { Clock, ease, lerp } from './clock'
+import { DreamTown } from './dreamtown'
 import { AREAS, Crowd, type Post } from './crowd'
 import { iso, type P } from './iso'
 import { LINES, makeMonster } from './monsters'
@@ -21,9 +22,9 @@ const month = sampleMonth
 export class Game {
   scene = new Scene()
   clock = new Clock()
-  private crowd = new Crowd(this.scene.things)
-  private labels = new Labels((p) => this.scene.toScreen(p))
-  private hud = new Hud((s, d) => this.assign(s, d), () => this.nightfall?.(), () => this.toggleSpeed())
+  crowd = new Crowd(this.scene.things)
+  labels = new Labels((p) => this.scene.toScreen(p))
+  hud = new Hud((s, d) => this.assign(s, d), () => this.nightfall?.(), () => this.toggleSpeed())
   /** What the town looks like right now. The engine decides what it becomes. */
   private town: Town = { ...sampleTown }
   private sent = nobody()
@@ -43,15 +44,30 @@ export class Game {
     })
     this.signs()
     this.quips()
-    this.reset()
+    this.stage(sampleTown)
     await document.fonts.ready
-    await intro()
+    const dream = new DreamTown(this, month)
+    let mode = await intro()
+    let from = sampleTown
     for (;;) {
-      await this.payday()
-      await this.plan()
-      await this.night()
-      this.reset()
+      if (mode === 'dream') {
+        await dream.play(from)
+        mode = 'real'
+      } else {
+        this.stage(sampleTown)
+        await this.payday()
+        await this.plan()
+        const result = await this.night()
+        mode = await newspaper(writePaper(result), month.label)
+        from = result.closing
+      }
     }
+  }
+
+  /** Lets one of the three locals comment. */
+  speak(who: 'uncle' | 'aunty' | 'bro', text: string) {
+    const c = this.scene[who]
+    this.labels.say(text, () => ({ x: c.x, y: c.y - 34 }), 2400)
   }
 
   private toggleSpeed() {
@@ -90,17 +106,24 @@ export class Game {
   }
   private heads = (n: number) => Math.round(n / this.unit)
 
-  private reset() {
-    this.town = { ...sampleTown }
+  /** Makes buildings, crowds and net worth match these balances. */
+  show(town: Town) {
+    this.town = { ...town }
+    this.redraw()
+    for (const p of ['chowk', 'wall', 'sip', 'stocks', 'epf'] as const) this.crowd.setCount(p, this.heads(town[p]))
+  }
+
+  /** Clears the stage and starts again from the given town. */
+  stage(town: Town) {
     this.sent = nobody()
+    this.unit = citizenValue(town)
     this.crowd.clear()
-    for (const p of ['chowk', 'wall', 'sip', 'stocks', 'epf'] as const) this.crowd.setCount(p, this.heads(this.town[p]))
     this.clock.speed = 1
     this.hud.speed(false, false)
     this.hud.planning(false)
     this.scene.setNight(0)
     this.scene.setTrain(30)
-    this.redraw()
+    this.show(town)
   }
 
   private async payday() {
@@ -172,19 +195,19 @@ export class Game {
     this.hud.planning(false)
   }
 
-  private monster(a: Attack, at: P) {
-    const m = makeMonster(a.bill.id)
+  monster(id: BillId, at: P) {
+    const m = makeMonster(id)
     this.scene.place(m, at.x, at.y)
     m.alpha = 0
     this.scene.things.addChild(m)
-    const up = a.bill.id === 'emi' ? 84 : a.bill.id === 'delivery' ? 30 : 54
+    const up = id === 'emi' ? 84 : id === 'delivery' ? 30 : 54
     // Speech bubbles can outlive the monster, so remember where it was last.
     let last: P = { x: m.x, y: m.y - up }
     const head = () => (m.destroyed ? last : (last = { x: m.x, y: m.y - up }))
     m.on('pointertap', () => {
       if (performance.now() < this.quipAt) return
       this.quipAt = performance.now() + 1300
-      const l = LINES[a.bill.id].poke
+      const l = LINES[id].poke
       this.labels.say(l[Math.floor(Math.random() * l.length)], head, 1600)
     })
     let at0 = at
@@ -225,7 +248,7 @@ export class Game {
     await this.clock.tween(1.6, (k) => this.scene.setNight(ease(k)))
 
     const emi = result.attacks.find((a) => a.bill.id === 'emi')!
-    const boss = this.monster(emi, { x: 21.5, y: 15.4 })
+    const boss = this.monster('emi', { x: 21.5, y: 15.4 })
     const bar = this.labels.pin('boss', '', boss.head)
     const showLoan = () => {
       bar.innerHTML = `EMI-zilla <b>${rupees(this.town.loan)}</b><i style="width:${(this.town.loan / sampleTown.loan) * 100}%"></i>`
@@ -235,7 +258,7 @@ export class Game {
     if (this.sent.prepay > 0) await this.fire(boss.m, showLoan)
 
     for (const a of result.attacks) if (a !== emi) {
-      const m = this.monster(a, { x: 21.5, y: 9 })
+      const m = this.monster(a.bill.id, { x: 21.5, y: 9 })
       this.hud.phase(a.bill.expected ? `${a.bill.name} wants ${rupees(a.paid)}.` : `${a.bill.name}! The scouts missed this one.`)
       this.labels.say(LINES[a.bill.id].arrive, m.head, 1700 / this.clock.speed + 400)
       await m.walk({ x: 12.4, y: 9 }, 2)
@@ -265,9 +288,7 @@ export class Game {
     this.hud.phase('Morning.')
     bg.classList.remove('night')
     await this.clock.tween(1.4, (k) => this.scene.setNight(1 - ease(k)))
-    this.town = { ...result.closing }
-    this.redraw()
-    for (const p of ['chowk', 'wall', 'sip', 'stocks', 'epf'] as const) this.crowd.setCount(p, this.heads(this.town[p]))
+    this.show(result.closing)
     const kind = (n: number) => (n < 0 ? 'loss' : 'gain') as 'loss' | 'gain'
     const { growth: g } = result
     this.labels.pop(signed(g.epf), iso(2.8, 5, 60), kind(g.epf))
@@ -276,7 +297,7 @@ export class Game {
     this.labels.say(g.stocks < 0 ? 'It is a dip! It is only a dip!' : 'Told you bro!', () => ({ x: this.scene.bro.x, y: this.scene.bro.y - 34 }), 2400)
     await this.clock.wait(2.4)
     this.hud.speed(false, false)
-    await newspaper(writePaper(result), month.label)
+    return result
   }
 
   private async fire(target: Container, show: () => void) {
