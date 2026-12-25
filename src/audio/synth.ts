@@ -57,11 +57,6 @@ function pluck(ctx: Ctx, out: AudioNode, t: number, f: number, dur: number, vol:
   tone(ctx, out, t, { f: f * 3.01, dur: dur * 0.3, vol: vol * 0.18 * buzz, type: 'square' })
 }
 const ge = (ctx: Ctx, out: AudioNode, t: number, vol: number) => tone(ctx, out, t, { f: 130, to: 62, dur: 0.24, vol })
-const na = (ctx: Ctx, out: AudioNode, t: number, vol: number) => {
-  tone(ctx, out, t, { f: 410, to: 380, dur: 0.09, vol })
-  noise(ctx, out, t, { f: 2600, dur: 0.03, vol: vol * 0.6 })
-}
-
 const SA = 196
 const hz = (semi: number) => SA * 2 ** (semi / 12)
 
@@ -98,40 +93,105 @@ export function playFx(ctx: Ctx, out: AudioNode, fx: Fx, t: number) {
   }
 }
 
-interface Tune { bpm: number; scale: number[]; phrases: (number | null)[][]; drums: string; lift: number; soft: boolean; drone: number }
-const _ = null
-const TUNES: Record<Mood, Tune> = {
-  // Bhupali: five cheerful notes, no way to sound sad
-  day: { bpm: 104, scale: [0, 2, 4, 7, 9], lift: 12, soft: false, drone: 0.05, drums: 'g.n.g.nn', phrases: [
-    [0, _, 1, 2, _, 3, 2, 1], [2, _, 3, 4, 3, _, 2, _], [4, 3, 2, _, 1, 2, 0, _], [3, _, 5, _, 4, 3, 2, _], [0, 1, 2, 3, _, 2, _, 1], [5, _, 4, 3, _, 2, 1, 0]] },
-  // Bhairav: the flat second does the lurking
-  night: { bpm: 84, scale: [0, 1, 4, 5, 7, 8, 11], lift: 0, soft: false, drone: 0.08, drums: 'g..gn.g.', phrases: [
-    [0, _, _, 1, _, 0, _, _], [2, _, 1, _, 0, _, _, _], [4, _, 5, 4, _, _, 2, _], [1, _, 2, _, 1, 0, _, _], [_, _, 4, _, 3, 2, 1, _]] },
-  dream: { bpm: 72, scale: [0, 2, 4, 6, 7, 9, 11], lift: 12, soft: true, drone: 0.07, drums: '........', phrases: [
-    [0, _, 2, _, 4, _, 6, _], [7, _, 4, _, 3, _, _, _], [2, _, 4, _, 6, _, 4, _], [5, _, 3, _, 1, _, _, _]] },
-  future: { bpm: 122, scale: [0, 2, 4, 7, 9], lift: 12, soft: false, drone: 0.04, drums: 'g.nng.n.', phrases: [
-    [0, 2, 4, 2, 5, 4, 2, 4], [1, 3, 5, 3, 6, 5, 3, 5], [5, 4, 2, 4, 0, 2, 4, 5], [7, 5, 4, 5, 2, 4, 2, 0]] },
+interface Tune {
+  bpm: number
+  /** One warm chord per bar, in semitones from SA. The first note is also the bass. */
+  chords: number[][]
+  /** How often the kalimba plays, from 0 to 1. */
+  busy: number
+  /** Brushes and a soft heartbeat, or nothing at all. */
+  drums: boolean
+  lift: number
 }
+const TUNES: Record<Mood, Tune> = {
+  // an unhurried afternoon with chai
+  day: { bpm: 74, busy: 0.5, drums: true, lift: 12, chords: [[0, 4, 7, 11, 14], [-3, 0, 4, 7, 11], [-7, -3, 0, 4, 7], [-5, 0, 2, 5, 9]] },
+  // the monsters are out, but the lamps are lit
+  night: { bpm: 62, busy: 0.36, drums: true, lift: 0, chords: [[-3, 0, 4, 7, 11], [-7, -3, 0, 4, 7], [0, 4, 7, 11], [-5, -1, 2, 5, 9]] },
+  // half asleep
+  dream: { bpm: 54, busy: 0.42, drums: false, lift: 12, chords: [[0, 4, 7, 11, 18], [2, 6, 9, 14], [-3, 0, 4, 11], [-7, -3, 0, 7, 11]] },
+  // a long drive at sunset
+  future: { bpm: 82, busy: 0.56, drums: true, lift: 0, chords: [[-7, -3, 0, 4, 7], [-5, -1, 2, 7, 9], [-8, -1, 2, 7], [-3, 0, 4, 7, 11]] },
+}
+/** Five notes that sit kindly on every chord above. */
+const FIVE = [0, 2, 4, 7, 9]
 export const barLength = (m: Mood) => (60 / TUNES[m].bpm) * 4
 
-/** Schedules one bar of music. Phrases are picked at random so it never quite loops. */
+/** A soft room: treble rolled off, and a slow echo that fades into the distance. */
+const rooms = new WeakMap<AudioNode, AudioNode>()
+function roomOf(ctx: Ctx, out: AudioNode, beat: number) {
+  let room = rooms.get(out)
+  if (!room) {
+    const soft = ctx.createBiquadFilter()
+    soft.type = 'lowpass'
+    soft.frequency.value = 1800
+    soft.Q.value = 0.4
+    const echo = ctx.createDelay(2)
+    echo.delayTime.value = beat * 0.75
+    const again = ctx.createGain()
+    again.gain.value = 0.32
+    const dark = ctx.createBiquadFilter()
+    dark.type = 'lowpass'
+    dark.frequency.value = 1100
+    soft.connect(out)
+    soft.connect(echo).connect(dark).connect(again)
+    again.connect(echo)
+    again.connect(out)
+    rooms.set(out, (room = soft))
+  }
+  return room
+}
+/** A thumb piano: round, with a tiny wooden tick at the front. */
+function kalimba(ctx: Ctx, out: AudioNode, t: number, f: number, vol: number) {
+  tone(ctx, out, t, { f, dur: 1.5, vol, attack: 0.018 })
+  tone(ctx, out, t, { f: f * 2, dur: 0.5, vol: vol * 0.16, attack: 0.012 })
+  tone(ctx, out, t, { f: f * 5.4, dur: 0.06, vol: vol * 0.05, attack: 0.008 })
+}
+
+/** The little tune being hummed: [note or rest] for each of the eight steps in a bar. */
+const humming = new Map<Mood, (number | null)[]>()
+function hum(mood: Mood, bar: number) {
+  const { busy } = TUNES[mood]
+  let tune = humming.get(mood)
+  // Hold on to a melody for eight bars, long enough to feel familiar.
+  if (!tune || bar % 8 === 0) {
+    let at = 2 + Math.floor(Math.random() * 3)
+    tune = Array.from({ length: 16 }, (_, i) => {
+      at = Math.max(0, Math.min(8, at + Math.floor(Math.random() * 3) - 1))
+      return Math.random() < (i % 2 ? busy * 0.55 : busy * 1.25) ? at : null
+    })
+    humming.set(mood, tune)
+  }
+  return tune.slice((bar % 2) * 8, (bar % 2) * 8 + 8)
+}
+
+/** Schedules one bar of music. */
 export function playBar(ctx: Ctx, out: AudioNode, mood: Mood, bar: number, t: number) {
   const tune = TUNES[mood]
   const len = barLength(mood)
   const step = len / 8
-  // the drone breathes under everything
-  for (const [semi, v] of [[-12, 1], [-5, 0.6], [0, 0.5]]) tone(ctx, out, t, { f: hz(semi), dur: len * 1.05, vol: tune.drone * v, type: 'triangle', attack: len * 0.3 })
-  // one bar in four is left for the drums, so ears can rest
-  const rest = bar % 4 === 3 && !tune.soft && Math.random() < 0.6
-  if (!rest) tune.phrases[Math.floor(Math.random() * tune.phrases.length)].forEach((d, i) => {
-    if (d === null) return
-    const n = tune.scale.length
-    const f = hz(tune.scale[d % n] + 12 * Math.floor(d / n) + tune.lift)
-    if (tune.soft) tone(ctx, out, t + i * step, { f, dur: 1.5, vol: 0.12, attack: 0.05 })
-    else pluck(ctx, out, t + i * step, f, 0.5, 0.15, mood === 'future' ? 1.4 : 0.8)
+  // the off-beats arrive a touch late, like someone relaxed is playing
+  const when = (i: number) => t + i * step + (i % 2 ? step * 0.2 : 0) + Math.random() * 0.012
+  const room = roomOf(ctx, out, len / 4)
+  const chord = tune.chords[bar % tune.chords.length]
+
+  // chords swell in like a harmonium in the next room
+  chord.forEach((n, i) => {
+    const at = t + i * 0.045
+    tone(ctx, room, at, { f: hz(n) * 0.9985, dur: len * 0.98, vol: 0.036, type: 'triangle', attack: len * 0.16 })
+    tone(ctx, room, at, { f: hz(n) * 1.0015, dur: len * 0.98, vol: 0.036, attack: len * 0.2 })
   })
-  ;[...tune.drums].forEach((c, i) => {
-    if (c === 'g') ge(ctx, out, t + i * step, 0.3)
-    if (c === 'n') na(ctx, out, t + i * step, 0.13)
+  tone(ctx, room, t, { f: hz(chord[0] - 12), dur: len * 0.5, vol: 0.15, attack: 0.04 })
+  if (tune.drums) tone(ctx, room, when(5), { f: hz(chord[0] - 12), dur: len * 0.22, vol: 0.09, attack: 0.04 })
+
+  // every fourth bar the melody rests and the chords have the room to themselves
+  if (bar % 4 !== 3) hum(mood, bar).forEach((d, i) => {
+    if (d !== null) kalimba(ctx, room, when(i), hz(FIVE[d % 5] + 12 * Math.floor(d / 5) + tune.lift), 0.1 + Math.random() * 0.035)
   })
+  if (tune.drums) {
+    for (const i of [0, 4]) tone(ctx, room, when(i), { f: 84, to: 48, dur: 0.2, vol: 0.16, attack: 0.012 })
+    for (let i = 0; i < 8; i++) noise(ctx, room, when(i), { f: 1900, q: 0.6, dur: i % 4 === 2 ? 0.16 : 0.06, vol: i % 4 === 2 ? 0.03 : 0.011, attack: 0.02 })
+  }
+  // crickets, far off
+  if (mood === 'night') for (const b of [1, 4.6]) for (let i = 0; i < 3; i++) tone(ctx, out, t + b * step + i * 0.075, { f: 3900, dur: 0.045, vol: 0.006, attack: 0.012 })
 }

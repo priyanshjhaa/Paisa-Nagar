@@ -62,7 +62,7 @@ class Sound {
     }, 150)
   }
   /** Music sits well under the effects. */
-  private level(p: Part) { return p === 'music' ? 0.42 : 0.7 }
+  private level(p: Part) { return p === 'music' ? 0.5 : 0.6 }
 
   private newTrack() {
     const { ctx } = this
@@ -70,12 +70,12 @@ class Sound {
     const now = ctx.currentTime
     const old = this.track
     if (old) {
-      old.gain.setTargetAtTime(0, now, 0.25)
+      old.gain.setTargetAtTime(0, now, 0.7)
       setTimeout(() => old.disconnect(), 4000)
     }
     this.track = ctx.createGain()
     this.track.connect(this.bus.music!)
-    this.next = now + 0.15
+    this.next = now + 0.4
     this.bar = 0
   }
   setMood(m: Mood) {
