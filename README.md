@@ -35,14 +35,14 @@ Real financial data must never be committed. `src/engine/sample.ts` is fictional
 
 ## Putting it online
 
-It is a static site with no server and no keys. On Cloudflare Pages, connect this repository and use:
+It is a static site with no server and no keys. On Cloudflare, connect this repository and use:
 
 | Setting | Value |
 | --- | --- |
 | Production branch | `main` |
 | Build command | `npm test && npm run build` |
 | Output directory | `dist` |
-| Environment variable | `SITE_URL`, the full address, such as `https://your-project.pages.dev` |
+| Build variable | `SITE_URL`, only if the site moves from https://paisa-nagar.priyanshjhaa17.workers.dev |
 
 - A failing test stops the site from being published.
 - `public/_headers` sets the security rules. `npm run preview` serves the built site with the same rules, at http://localhost:4183.

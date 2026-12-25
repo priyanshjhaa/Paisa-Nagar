@@ -8,8 +8,8 @@ const headers = Object.fromEntries(everywhere.split('\n').slice(1).filter((l) =>
   return [l.slice(0, at).trim(), l.slice(at + 1).trim()]
 }))
 
-/** Link previews need a full address. Set SITE_URL on the host, or Cloudflare's own address is used. */
-const site = (process.env.SITE_URL || process.env.CF_PAGES_URL || 'http://localhost:4183').replace(/\/$/, '')
+/** Link previews need a full address. Set SITE_URL when building if the site moves. */
+const site = (process.env.SITE_URL || 'https://paisa-nagar.priyanshjhaa17.workers.dev').replace(/\/$/, '')
 
 export default defineConfig({
   preview: { port: 4183, strictPort: true, headers },
