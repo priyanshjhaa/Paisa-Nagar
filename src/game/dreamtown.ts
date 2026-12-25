@@ -143,7 +143,7 @@ export class DreamTown {
     const h = { ...scene.heights }
     await clock.tween(1.9, (k) => {
       scene.setNight(k)
-      scene.setHeights({ sip: h.sip, stocks: h.stocks, vault: h.vault, wallCover: h.wallCover * (1 - k) })
+      scene.setHeights({ ...h, wall: 2 + (h.wall - 2) * (1 - k) })
       // only the picture sinks; the balances are already final
       scene.root.pivot.y = -Math.round(ease(k) * 26)
     })

@@ -1,21 +1,24 @@
 import { Container, Graphics } from 'pixi.js'
 import { checkBalances, closeMonth, dreamMonth, expectAccounts, monthFrom, townFrom, usual, type Save } from '../engine/books'
-import { monthLabel, rupees, signed } from '../engine/format'
+import { monthLabel, rupees, signed, spoken } from '../engine/format'
 import { citizenValue, expectedBills, monthsOfCover, netWorth, resolveMonth } from '../engine/month'
 import { writePaper } from '../engine/paper'
 import { sampleMonth, sampleTown } from '../engine/sample'
+import { startFromSample, startFromSave, usualHabits } from '../engine/future'
 import { isOurs, load, store } from '../engine/store'
 import type { Allocation, Attack, BillId, Month, MonthResult, Town } from '../engine/types'
 import { alertBox, backupRoom, balanceCheck, ledgerBook, monthForm, townHall } from '../ui/books'
 import { menu, newspaper } from '../ui/dialogs'
 import { Hud, type Slot } from '../ui/hud'
 import { Labels } from '../ui/labels'
+import type { TimePanel } from '../ui/timepanel'
 import { Clock, ease, lerp } from './clock'
 import { DreamTown } from './dreamtown'
 import { AREAS, Crowd, type Post } from './crowd'
 import { iso, type P } from './iso'
 import { LINES, makeMonster, SURPRISE } from './monsters'
-import { Scene, tall } from './scene'
+import { Scene, tall, type Heights } from './scene'
+import { TimeTravel } from './timetravel'
 import { rat } from './sprites'
 
 const POST: Record<Slot, Post> = { wall: 'wall', sip: 'sip', stocks: 'stocks', prepay: 'cannon' }
@@ -39,6 +42,8 @@ export class Game {
   private dayOver?: (played: boolean) => void
   private unit = citizenValue(sampleTown)
   private quipAt = 0
+  /** On screen only while time travelling. */
+  panel?: TimePanel
 
   async start(canvas: HTMLCanvasElement) {
     await this.scene.init(canvas)
@@ -60,12 +65,14 @@ export class Game {
     if (problem) await alertBox('Something is wrong with your save', problem)
 
     const dream = new DreamTown(this)
+    const auto = new TimeTravel(this)
     for (;;) {
       this.home()
       const go = await menu(this.save)
       if (go === 'sample') await this.demo(dream)
       else if (go === 'real' && this.save) await this.play(this.save, dream)
       else if (go === 'dream') await (this.save ? dream.play(townFrom(this.save), dreamMonth(this.save)) : dream.play(sampleTown, sampleMonth))
+      else if (go === 'time') await this.ride(auto)
       else if (go === 'hall') await this.keep(await townHall(this.save))
       else if (go === 'ledger' && this.save) await this.keep(await ledgerBook(this.save))
       else if (go === 'backup') {
@@ -82,6 +89,20 @@ export class Game {
     if (this.save) this.stage(townFrom(this.save), monthFrom(this.save, usual(this.save)))
     else this.stage(sampleTown, sampleMonth)
     this.hud.phase(this.save ? `Next up: ${monthLabel(this.save.nextMonth)}` : 'Made-up numbers')
+  }
+
+  private async ride(auto: TimeTravel) {
+    const s = this.save
+    if (!s) return auto.play(startFromSample(sampleTown, sampleMonth), sampleMonth, undefined, async () => {}, startFromSample(sampleTown, sampleMonth).habits)
+    await auto.play(startFromSave(s), monthFrom(s, usual(s)), s.guesses, (guesses, habits) => this.keep({ ...this.save!, guesses, habits }), usualHabits(s))
+  }
+
+  /** Draws any town at any size. Crowds are only recounted when a citizen's worth is given. */
+  paint(town: Town, heights: Heights, unit: number | null) {
+    this.town = town
+    this.scene.setHeights(heights)
+    for (const [post, el] of Object.entries(this.tags)) el.textContent = spoken(town[post as keyof Town])
+    if (unit) for (const p of ['chowk', 'wall', 'sip', 'stocks', 'epf', 'vault'] as const) this.crowd.setCount(p, Math.round(town[p] / unit))
   }
 
   private async keep(next: Save | null) {
@@ -127,8 +148,8 @@ export class Game {
     if (await newspaper(writePaper(result), label, true) === 'dream') await dream.play(townFrom(this.save!), dreamMonth(this.save!))
   }
 
-  /** Lets one of the three locals comment. */
-  speak(who: 'uncle' | 'aunty' | 'bro', text: string) {
+  /** Lets one of the locals comment. */
+  speak(who: 'uncle' | 'aunty' | 'bro' | 'dadi', text: string) {
     const c = this.scene[who]
     this.labels.say(text, () => ({ x: c.x, y: c.y - 34 }), 2400)
   }
@@ -144,11 +165,11 @@ export class Game {
       this.tags[post] = el.appendChild(document.createElement('small'))
     }
     const h = () => this.scene.heights
-    sign('epf', 'EPF Bhavan', 2.4, 5, () => 58)
-    sign('vault', "Dadi's Tijori", 6.2, 4.6, () => 38 + tall.vault(h().vault))
-    sign('sip', 'SIP Niwas', 3.4, 13.1, () => 24 + tall.sip(h().sip))
-    sign('stocks', 'Bull Towers', 13.2, 4.4, () => 42 + tall.stocks(h().stocks))
-    sign('wall', 'The Wall', 15.7, 16, () => 14 + h().wallCover * 13)
+    sign('epf', 'EPF Bhavan', 2.4, 5, () => 36 + h().epf)
+    sign('vault', "Dadi's Tijori", 6.2, 4.6, () => 38 + h().vault)
+    sign('sip', 'SIP Niwas', 3.4, 13.1, () => 24 + h().sip)
+    sign('stocks', 'Bull Towers', 13.2, 4.4, () => 42 + h().stocks)
+    sign('wall', 'The Wall', 15.7, 16, () => 12 + h().wall)
     sign('chowk', 'Chowk', 7.4, 7.4, () => 8)
   }
 
@@ -172,7 +193,10 @@ export class Game {
   private redraw() {
     const yard = expectedBills(this.month) || this.month.salary || 50000
     const t = this.town
-    this.scene.setHeights({ sip: t.sip / yard, stocks: t.stocks / yard, vault: t.vault / yard, wallCover: Math.min(8, monthsOfCover(t.wall, this.month)) })
+    this.scene.setHeights({
+      sip: tall.sip(t.sip / yard), stocks: tall.stocks(t.stocks / yard), epf: tall.epf(t.epf / yard),
+      vault: tall.vault(t.vault / yard), wall: tall.wall(monthsOfCover(t.wall, this.month)),
+    })
     for (const [post, el] of Object.entries(this.tags)) el.textContent = rupees(t[post as keyof Town])
     this.hud.worth(netWorth(this.town))
   }

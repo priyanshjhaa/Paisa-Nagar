@@ -1,4 +1,5 @@
 import { monthLabel, nextKey } from './format'
+import type { Guesses, Habits } from './future'
 import type { Allocation, Bill, BillId, Loan, Month, MonthResult, Town } from './types'
 
 /** The player's own numbers. Everything here is plain data, so a backup is just this as JSON. */
@@ -57,6 +58,9 @@ export interface Save {
   card: number
   bills: UsualBill[]
   history: Closed[]
+  /** Set only if the player changed them for time travel. */
+  habits?: Habits
+  guesses?: Guesses
 }
 export interface Actuals { salary: number; epfContribution: number; bills: UsualBill[]; surprises: { name: string; amount: number }[] }
 
@@ -177,6 +181,9 @@ export function parseSave(raw: unknown): Save {
     const n = (k: keyof Town) => pos(t[k], `town ${k}`)
     return { chowk: n('chowk'), wall: n('wall'), sip: n('sip'), stocks: n('stocks'), epf: n('epf'), vault: n('vault'), loan: n('loan'), card: n('card') }
   }
+  const rate = (v: unknown) => (typeof v === 'number' && v >= -0.5 && v <= 1 ? v : bad('time travel guess'))
+  const habits = (v: unknown): Habits => { const h = obj(v, 'habits'); return { sip: pos(h.sip, 'habits'), stocks: pos(h.stocks, 'habits'), wall: pos(h.wall, 'habits'), prepay: pos(h.prepay, 'habits') } }
+  const guesses = (v: unknown): Guesses => { const g = obj(v, 'guesses'); return { raise: rate(g.raise), inflation: rate(g.inflation), sip: rate(g.sip), stocks: rate(g.stocks), epf: rate(g.epf), vault: rate(g.vault), cash: rate(g.cash) } }
   const s = obj(raw, 'file')
   if (s.version !== 1) bad('version')
   return {
@@ -188,6 +195,8 @@ export function parseSave(raw: unknown): Save {
     loans: loans(s.loans),
     card: pos(s.card, 'card'),
     bills: list(s.bills, 'bills', (b) => ({ id: text(b.id, 'bill'), name: text(b.name, 'bill name'), type: oneOf<BillId>(b.type, BILL_TYPES, 'bill type'), amount: pos(b.amount, 'bill amount') })),
+    ...(s.habits === undefined ? {} : { habits: habits(s.habits) }),
+    ...(s.guesses === undefined ? {} : { guesses: guesses(s.guesses) }),
     history: list(s.history, 'history', (h): Closed => {
       const a = obj(h.allocation, 'allocation')
       const b = obj(h.before, 'undo copy')

@@ -17,3 +17,11 @@ export const monthLabel = (key: string) =>
   new Date(Number(key.slice(0, 4)), Number(key.slice(5)) - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
 export const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
 export const nextKey = (key: string) => monthKey(new Date(Number(key.slice(0, 4)), Number(key.slice(5)), 1))
+
+/** Big numbers the way people say them: ₹85,000, ₹32.4 lakh, ₹1.84 crore. */
+export function spoken(n: number) {
+  const a = Math.abs(n)
+  const say = (v: number, d: number, word: string) => `${n < 0 ? '−' : ''}₹${Number(v.toFixed(d)).toLocaleString('en-IN')} ${word}`
+  if (a >= 9995000) return say(a / 1e7, 2, 'crore')
+  return a >= 1e5 ? say(a / 1e5, 1, 'lakh') : rupees(Math.round(n))
+}

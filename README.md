@@ -10,6 +10,8 @@ A town defence game where the town is your personal finances. Your salary arrive
 
 Your numbers stay in your browser's local storage. Nothing is sent anywhere. Clearing browser data deletes them, so use Backup and restore. Backups are readable text files, not encrypted.
 
+**Phase 4, Time travel:** ride up to 30 years ahead, change a habit and watch the skyline change. It draws one steady line from guesses you can edit, before taxes and fees. It is an illustration, not financial advice.
+
 ```bash
 npm install
 npm run dev     # http://localhost:5183

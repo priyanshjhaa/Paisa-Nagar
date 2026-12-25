@@ -14,7 +14,7 @@ const ledger = (caption: string, first: string, last: string, v: { opening: numb
     <tr class="total"><th scope="row">${last}</th><td>${rupees(v.closing)}</td></tr>
   </table>`
 
-export type Go = 'real' | 'sample' | 'dream' | 'hall' | 'ledger' | 'backup'
+export type Go = 'real' | 'sample' | 'dream' | 'time' | 'hall' | 'ledger' | 'backup'
 
 /** The front gate. What it offers depends on whether you have a town yet. */
 export const menu = (s: Save | null) => {
@@ -28,14 +28,14 @@ export const menu = (s: Save | null) => {
     </ol>
     <button class="go" value="hall">Set up my town</button>
     <button class="alt" value="sample">Try it with made-up numbers</button>
-    <button class="alt" value="dream">Dream Town: survive a bad year</button>
+    <div class="two"><button class="alt" value="dream">Dream Town</button><button class="alt" value="time">Time travel</button></div>
     <button class="link" value="backup">Restore a backup</button>
     <small>Your numbers never leave this browser.</small>`)
   const early = s.nextMonth > monthKey(new Date())
   return open<Go>('intro', `${top}
     <p class="sub">Net worth ${rupees(netWorth(townFrom(s)))}</p>
     ${early ? `<p>You are all caught up. ${monthLabel(s.nextMonth)} can be played once it begins.</p>` : `<button class="go" value="real">Play ${monthLabel(s.nextMonth)}</button>`}
-    <button class="alt" value="dream">Dream Town: survive a bad year</button>
+    <div class="two"><button class="alt" value="dream">Dream Town</button><button class="alt" value="time">Time travel</button></div>
     <div class="two"><button class="alt" value="ledger">Ledger</button><button class="alt" value="hall">Town Hall</button></div>
     <button class="link" value="backup">Backup and restore</button>
     <button class="link" value="sample">Demo town</button>
