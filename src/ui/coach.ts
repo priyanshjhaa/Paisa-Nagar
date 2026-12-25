@@ -45,6 +45,8 @@ export class Coach {
           [midX, r.bottom + 20, true],
         ]
         ;[x, y] = spots.find((s) => s[2])!
+        // on a phone, stay off the part of town being played with
+        if (W < 820 && o.bright && typeof o.at === 'function') y = H - h - 12
       }
       card.style.left = `${Math.max(8, Math.min(W - w - 8, x))}px`
       card.style.top = `${Math.max(8, Math.min(H - h - 12, y))}px`

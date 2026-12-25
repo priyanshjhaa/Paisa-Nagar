@@ -18,6 +18,8 @@ Your numbers stay in your browser's local storage. Nothing is sent anywhere. Cle
 
 **Phase 7, Easy to use:** a coached practice month, a guide book (the ? button), a four-step tracker, buildings you can tap to learn about or send money to, and setup as four short questions.
 
+**Phase 8, Hands on:** drag people from the Chowk onto buildings, throw chappals at the monsters and fire the cannon yourself. None of it changes a single rupee.
+
 ```bash
 npm install
 npm run dev     # http://localhost:5183

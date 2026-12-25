@@ -21,6 +21,8 @@ import { Labels } from '../ui/labels'
 import type { TimePanel } from '../ui/timepanel'
 import { Clock, ease, lerp } from './clock'
 import { DreamTown } from './dreamtown'
+import { Carry } from './carry'
+import { Slippers } from './slippers'
 import { AREAS, Crowd, type Post } from './crowd'
 import { iso, type P } from './iso'
 import { LINES, makeMonster, SURPRISE } from './monsters'
@@ -38,6 +40,13 @@ export class Game {
   clock = new Clock()
   crowd = new Crowd(this.scene.things)
   labels = new Labels((p) => this.scene.toScreen(p))
+  private slippers = new Slippers(this.scene, this.labels, this.clock, () => { if (this.raiding) this.hud.hits(this.slippers.hits) })
+  private carry = new Carry(this.scene, this.labels, this.clock)
+  private raiding = false
+  /** The monster nearest to town, for throwing with the space bar. */
+  private foe?: Container
+  /** Set while the cannon waits for the player to shoot. */
+  private trigger?: (at: P) => void
   hud = new Hud((s, d) => this.assign(s, d), (s, n) => this.setAmount(s, n), () => this.dayOver?.(true), () => this.toggleSpeed(), () => this.dayOver?.(false), () => this.fillIn(), () => void this.openGuide(false))
   private card = new PlaceCard((p) => this.placeState(p), (p, d) => this.assign(p === 'cannon' ? 'prepay' : (p as Slot), d))
   private coach?: Coach
@@ -66,11 +75,20 @@ export class Game {
       this.clock.update(dt)
       this.crowd.update(dt)
       this.scene.update(dt)
+      this.carry.update()
       this.labels.update()
     })
     this.signs()
     this.quips()
-    this.scene.onPlace = (p) => this.tapPlace(p)
+    this.scene.onPlace = (p) => { if (!this.trigger) this.tapPlace(p) }
+    this.handful()
+    canvas.addEventListener('click', (e) => { if (!this.scene.dragged) this.trigger?.(this.scene.toWorld(e.clientX, e.clientY)) })
+    addEventListener('keydown', (e) => {
+      if (e.key !== ' ' || !this.raiding || document.querySelector('dialog, .coach') || (e.target as HTMLElement).closest?.('button, input')) return
+      e.preventDefault()
+      if (this.trigger) this.trigger({ x: this.foe?.x ?? 0, y: (this.foe?.y ?? 0) - 40 })
+      else if (this.foe) void this.slippers.throwAt(this.foe, { x: 0, y: -26 })
+    })
     // the backdrop has its own coordinates; the town may have been moved by the camera
     this.scene.back.onTap = (say, at) => { sound.play('back'); this.labels.say(say, () => { const p = at(); return { x: p.x - this.scene.root.x, y: p.y - this.scene.root.y } }, 1800) }
     const { save, problem } = load()
@@ -150,7 +168,7 @@ export class Game {
       if (!(await this.plan())) return
       const result = await this.night(async (r) => r)
       sound.play('paper')
-      const next = await newspaper(writePaper(result), this.month.label, false)
+      const next = await newspaper(writePaper(result), this.month.label, false, [], this.slippers.hits)
       if (taught) {
         this.coach = undefined
         if (next === 'again') continue
@@ -183,9 +201,42 @@ export class Game {
     const won = newBadges(save.history, this.save!.history)
     sound.play('paper')
     if (won.length) setTimeout(() => sound.play('badge'), 900)
-    if (await newspaper(writePaper(result), label, true, won) === 'dream') await dream.play(townFrom(this.save!), dreamMonth(this.save!))
+    if (await newspaper(writePaper(result), label, true, won, this.slippers.hits) === 'dream') await dream.play(townFrom(this.save!), dreamMonth(this.save!))
   }
 
+  /** Dragging a handful of people from one place to another. */
+  private handful() {
+    const slot = (p: Post): Slot | undefined => (p === 'cannon' ? 'prepay' : p in this.sent ? (p as Slot) : undefined)
+    let from: Post | undefined
+    let amount = 0
+    const have = (p: Post) => { const s = slot(p); return p === 'chowk' ? this.town.chowk : s ? this.sent[s] : 0 }
+    this.scene.carrier = {
+      can: (p) => this.planning && (p === 'chowk' || !!slot(p)) && have(p) >= this.unit,
+      start: (p, at) => {
+        from = p
+        amount = Math.min(5, Math.floor(have(p) / this.unit)) * this.unit
+        const all: Post[] = ['chowk', 'sip', 'stocks', 'wall', ...(this.town.loan > 0 ? ['cannon' as const] : [])]
+        this.card.close()
+        this.carry.lift(at, rupees(amount), all.filter((t) => t !== p))
+        sound.play('back')
+      },
+      move: (at) => this.carry.move(at),
+      drop: (at) => {
+        if (at) this.carry.move(at)
+        const to = this.carry.over
+        this.carry.put()
+        if (!at || !from || !this.planning) return
+        if (!to) { sound.play('back'); this.labels.pop('Drop them on a glowing ring', at); return }
+        const a = slot(from), b = slot(to)
+        if (a) this.setAmount(a, this.sent[a] - amount)
+        const before = b ? this.sent[b] : 0
+        if (b) this.setAmount(b, before + amount)
+        this.scene.look(iso(9, 9))
+        const moved = b ? this.sent[b] - before : amount
+        this.labels.pop(`${rupees(moved)} to ${PLACES[to].plain.toLowerCase()}`, at)
+      },
+    }
+  }
   private spot(p: Post) { return this.scene.toScreen(this.scene.middle(p)) }
 
   /** One line from SIP Aunty, if she is teaching. Returns false once the lesson is over. */
@@ -197,8 +248,10 @@ export class Game {
   }
   private async planLesson() {
     const { sent } = this
+    const ready = () => !this.planning || !this.coach || sent.sip > 0
+    void this.clock.wait(0).then(async () => { while (!ready() && sent.wall < this.unit * 3) await this.clock.wait(0.2); if (!ready()) await this.carry.demo('sip', ready) })
     void (await this.teach('This is your emergency fund, the Wall. It saves you in bad months. Tap the + a few times to make it stronger.', '.row.wall', undefined, () => sent.wall >= this.unit * 3)
-      && await this.teach('Strong! Now tap + here too. This buys mutual funds, which can grow over the years.', '.row.sip', undefined, () => sent.sip > 0)
+      && (this.scene.look(iso(9, 9)), await this.teach('Strong! Now pick up some people from the Chowk and drag them to SIP Niwas. That buys mutual funds, which can grow over the years.', () => this.spot('chowk'), undefined, () => sent.sip > 0, true))
       && await this.teach('Stocks can jump or fall quickly. Extra on your loan makes the loan smaller. Try them if you like.', '.row.prepay')
       && await this.teach('Always look here before you finish. A full green bar means there is enough left for your bills.', '.chowk')
       && await this.teach('You can also tap any building to see what it is. When you are ready, start the night.', '#night', undefined, () => !this.planning, true))
@@ -267,7 +320,8 @@ export class Game {
       const under = el.appendChild(document.createElement('small'))
       under.innerHTML = `<span>${PLACES[post].plain}</span><b></b>`
       this.tags[post] = under.querySelector('b')!
-      el.addEventListener('click', () => this.tapPlace(post))
+      el.addEventListener('click', () => { if (!this.scene.dragged) this.tapPlace(post) })
+      el.addEventListener('pointerdown', (e) => this.scene.press(e, post))
     }
     const h = () => this.scene.heights
     sign('epf', 'EPF Bhavan', 2.4, 5, () => 36 + h().epf)
@@ -327,6 +381,8 @@ export class Game {
     this.hud.speed(false, false)
     this.hud.planning(false)
     this.hud.step(null)
+    this.endRaid()
+    this.carry.put()
     this.card.close()
     this.scene.setNight(0)
     this.scene.setTrain(30)
@@ -427,7 +483,7 @@ export class Game {
     this.scene.dock = 385
     this.scene.look(iso(9, 9))
     this.renderPlan()
-    if (this.scene.canRoam && !this.hinted) {
+    if (this.scene.canRoam && !this.hinted && !this.coach) {
       this.hinted = true
       this.labels.say('Drag the town to look around', () => iso(9, 9, 24), 4000)
     }
@@ -444,6 +500,7 @@ export class Game {
     this.card.close()
     this.dayOver = undefined
     this.planning = false
+    this.carry.put()
     this.scene.dock = 70
     this.hud.planning(false)
     return played
@@ -458,7 +515,11 @@ export class Game {
     // Speech bubbles can outlive the monster, so remember where it was last.
     let last: P = { x: m.x, y: m.y - up }
     const head = () => (m.destroyed ? last : (last = { x: m.x, y: m.y - up }))
-    m.on('pointertap', () => {
+    this.foe = m
+    m.on('pointertap', (e) => {
+      if (this.trigger || this.scene.dragged) return
+      const p = m.toLocal(e.global)
+      void this.slippers.throwAt(m, { x: Math.max(-26, Math.min(26, p.x)), y: Math.max(-70, Math.min(-6, p.y)) })
       if (performance.now() < this.quipAt || this.scene.dragged) return
       this.quipAt = performance.now() + 1300
       const l = poke
@@ -507,7 +568,7 @@ export class Game {
     this.scene.look(iso(14, 9.5))
     await this.clock.tween(1.6, (k) => this.scene.setNight(ease(k)))
 
-    await this.teach('Here come your bills! They take from your bank first. If that runs out they smash the Wall, and after that it goes on your credit card.')
+    await this.teach('Here come your bills! They take from your bank first. If that runs out they smash the Wall, and after that it goes on your credit card. Tap the monsters to throw chappals at them. The bills still get paid, but it feels wonderful.')
 
     const emi = books.attacks.find((a) => a.bill.id === 'emi')
     const boss = emi && this.monster('emi', { x: 21.5, y: 15.4 })
@@ -515,6 +576,9 @@ export class Game {
     const showLoan = () => {
       if (bar) bar.innerHTML = `EMI-zilla <b>${rupees(this.town.loan)}</b><i style="width:${(this.town.loan / opening.loan) * 100}%"></i>`
     }
+    this.slippers.hits = 0
+    this.raiding = true
+    this.hud.hits(0)
     showLoan()
     if (boss) {
       this.scene.look(iso(16, 13))
@@ -540,6 +604,7 @@ export class Game {
 
     if (emi && boss && bar) {
       const over = () => ({ x: boss.head().x, y: boss.head().y - 24 })
+      this.foe = boss.m
       this.hud.phase('Here comes the big one.')
       this.scene.look(() => (boss.m.destroyed ? iso(14, 9.5) : { x: boss.m.x, y: boss.m.y - 20 }))
       sound.play('roar')
@@ -563,6 +628,7 @@ export class Game {
     if (emi) await this.teach('That was EMI-zilla, your loan. He comes back every month until the loan is paid off.')
     if (books.closing.chowk > 0) await this.ratWatch(books.idleErosion)
 
+    this.endRaid()
     this.hud.step(3)
     this.hud.phase('Good morning! Here is how the month went')
     this.scene.look(iso(9, 9))
@@ -585,18 +651,42 @@ export class Game {
     return result
   }
 
+  private endRaid() {
+    this.raiding = false
+    this.trigger = undefined
+    this.foe = undefined
+    this.hud.hits(null)
+  }
+
+  /** Waits for a tap, but not for ever: the cannon fires itself if the player is busy watching. */
+  private aim(patience: number) {
+    return new Promise<P | null>((done) => {
+      const end = (p: P | null) => { if (this.trigger !== shoot) return; this.trigger = undefined; done(p) }
+      const shoot = (p: P) => end(p)
+      this.trigger = shoot
+      void this.clock.wait(patience).then(() => end(null))
+    })
+  }
+
   private async fire(target: Container, show: () => void) {
-    this.hud.phase('Cannon! Straight at the loan.')
+    const sight = new Graphics().circle(0, 0, 15).stroke({ color: 0xffcf6b, width: 3 }).moveTo(-21, 0).lineTo(-9, 0).moveTo(9, 0).lineTo(21, 0).moveTo(0, -21).lineTo(0, -9).moveTo(0, 9).lineTo(0, 21).stroke({ color: 0xffcf6b, width: 3 })
+    this.scene.root.addChild(sight)
+    sight.position.set(target.x - 5, target.y - 46)
     const total = this.sent.prepay
     const shots = Math.max(1, Math.min(8, this.crowd.count('cannon')))
     const { cannon } = this.scene
     const before = this.town.loan
     for (let i = 0; i < shots; i++) {
+      this.hud.phase(`Tap to fire the cannon! ${shots - i} shot${shots - i > 1 ? 's' : ''} left`)
+      sight.visible = true
+      const at = await this.aim(i ? 1.1 : 2.6)
+      sight.visible = false
       this.crowd.remove('cannon', Math.ceil(this.crowd.count('cannon') / (shots - i)))
       const ball = new Graphics().circle(0, 0, 4).fill(0xffd23f).circle(-1, -1, 2).fill(0xfff6c2)
       this.scene.root.addChild(ball)
       const a = { x: cannon.x + 17, y: cannon.y - 17 }
-      const b = { x: target.x - 4, y: target.y - 30 }
+      // every shot lands; the tap only chooses where
+      const b = at ? { x: Math.max(target.x - 26, Math.min(target.x + 22, at.x)), y: Math.max(target.y - 72, Math.min(target.y - 8, at.y)) } : { x: target.x - 4, y: target.y - 30 }
       cannon.pivot.x = 4
       sound.play('boom')
       await this.clock.tween(0.38, (k) => {
@@ -604,10 +694,12 @@ export class Game {
         cannon.pivot.x = Math.round(4 * (1 - k))
       })
       ball.destroy()
+      this.labels.hit(at && Math.hypot(b.x - target.x + 5, b.y - target.y + 58) < 14 ? 'Bullseye!' : 'Boom!', b)
       this.town.loan = before - Math.round((total * (i + 1)) / shots)
       show()
       void this.clock.tween(0.3, this.scene.shake(target, 4))
     }
+    sight.destroy()
     this.redraw()
     this.labels.pop(`Loan ${signed(-total)}`, { x: target.x, y: target.y - 60 }, 'gain')
     this.labels.say('OW. That was not in the schedule!', () => ({ x: target.x, y: target.y - 108 }), 2000)

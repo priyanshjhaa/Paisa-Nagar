@@ -48,5 +48,16 @@ export class Labels {
     this.put(el, p)
     setTimeout(() => el.remove(), 1900)
   }
+  /** A quick comic-book word. */
+  hit(text: string, p: P) {
+    // keep only the last couple, or a good night becomes unreadable
+    ;[...this.el.querySelectorAll('.hit')].slice(0, -1).forEach((old) => old.remove())
+    const el = this.make('hit', '')
+    const inner = document.createElement('span')
+    inner.textContent = text
+    el.append(inner)
+    this.put(el, p)
+    setTimeout(() => el.remove(), 650)
+  }
   update() { for (const p of this.pinned) this.put(p.el, p.at()) }
 }

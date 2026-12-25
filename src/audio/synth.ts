@@ -6,7 +6,7 @@ type Ctx = BaseAudioContext
 export type Mood = 'day' | 'night' | 'dream' | 'future'
 export type Fx =
   | 'tap' | 'send' | 'back' | 'train' | 'coins' | 'dusk' | 'stomp' | 'roar' | 'bite' | 'boom' | 'crash' | 'bad'
-  | 'squeak' | 'morning' | 'paper' | 'omen' | 'win' | 'badge' | 'tick'
+  | 'squeak' | 'morning' | 'paper' | 'omen' | 'win' | 'badge' | 'tick' | 'throw' | 'bonk'
 
 const hush = new WeakMap<Ctx, AudioBuffer>()
 function noiseOf(ctx: Ctx) {
@@ -84,6 +84,8 @@ export function playFx(ctx: Ctx, out: AudioNode, fx: Fx, t: number) {
     case 'boom': T(0, { f: 160, to: 34, dur: 0.4, vol: 0.6 }); N(0, { f: 1400, to: 120, dur: 0.32, vol: 0.45, kind: 'lowpass' }); break
     case 'crash': for (let i = 0; i < 6; i++) N(i * 0.075, { f: 380 + Math.random() * 900, dur: 0.16, vol: 0.38 }); T(0, { f: 100, to: 36, dur: 0.5, vol: 0.4 }); break
     case 'bad': [3, 2, 1, 0].forEach((s, i) => T(i * 0.2, { f: hz(s), dur: i === 3 ? 0.8 : 0.2, vol: 0.18, type: 'sawtooth' })); break
+    case 'throw': N(0, { f: 500, to: 1500, q: 2, dur: 0.16, vol: 0.12, attack: 0.05 }); break
+    case 'bonk': T(0, { f: 330 + Math.random() * 90, to: 150, dur: 0.13, vol: 0.34, type: 'triangle' }); N(0, { f: 1300, dur: 0.05, vol: 0.2 }); break
     case 'squeak': [0, 0.13, 0.22].forEach((d) => T(d, { f: 2100, to: 2900, dur: 0.07, vol: 0.12 })); break
     case 'morning': [[0, 660, 880, 0.12], [0.15, 880, 990, 0.12], [0.32, 1175, 740, 0.55]].forEach(([d, f, to, dur]) => T(d, { f, to, dur, vol: 0.13, type: 'sawtooth', attack: 0.02 })); break
     case 'paper': N(0, { f: 3200, to: 900, dur: 0.3, vol: 0.25, attack: 0.08 }); T(0.36, { f: 120, to: 60, dur: 0.14, vol: 0.45 }); N(0.36, { f: 500, dur: 0.06, vol: 0.3 }); break

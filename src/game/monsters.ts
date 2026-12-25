@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite } from 'pixi.js'
+import { Container, Graphics, Rectangle, Sprite } from 'pixi.js'
 import type { BillId } from '../engine/types'
 import { scooter } from './sprites'
 
@@ -99,6 +99,8 @@ export const makeMonster = (id: BillId) => {
   const c = new Container()
   c.addChild(draw[id]())
   c.eventMode = 'static'
+  // roomy enough for a thumb
+  c.hitArea = id === 'emi' ? new Rectangle(-40, -84, 92, 90) : id === 'delivery' ? new Rectangle(-40, -34, 86, 48) : new Rectangle(-34, -58, 70, 66)
   c.cursor = 'pointer'
   return c
 }

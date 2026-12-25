@@ -13,8 +13,8 @@ const pages = (art: Art, tour: boolean): [string, string][] => [
     <p class="lead">Your town is your money. Each little person is a bit of it. You play one month at a time, in four steps.</p>
     <ol class="how">
       <li><b>Payday</b><p>A train brings your salary to the Chowk, your bank account.</p></li>
-      <li><b>Plan</b><p>Send money to work: savings, investments or your loan. Tap <b>+</b> in the list, or tap a building.</p></li>
-      <li><b>Night</b><p>Bills come as monsters. They take from your bank first, then your emergency fund, then your credit card.</p></li>
+      <li><b>Plan</b><p>Send money to work: savings, investments or your loan. Drag people from the Chowk onto a building, or tap <b>+</b> in the list. Drag them back if you change your mind.</p></li>
+      <li><b>Night</b><p>Bills come as monsters. They take from your bank first, then your emergency fund, then your credit card. Tap them to throw chappals, and tap to fire the Cannon if you loaded it. This is only for fun: it never changes a bill.</p></li>
       <li><b>Morning</b><p>The newspaper shows where every rupee went.</p></li>
     </ol>
     <p><b>How to do well:</b> leave enough at the Chowk for the bills, build a thick Wall for surprises, and put the rest to work.</p>

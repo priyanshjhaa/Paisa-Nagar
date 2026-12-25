@@ -52,6 +52,12 @@ export class Scene {
   private focusAt = 0
   private held?: P
   private heldAt = -1e9
+  private movedAt = -1e9
+  /** Picks up, carries and drops people. Without one, a drag only moves the camera. */
+  carrier?: { can(post: Post): boolean; start(post: Post, at: P): void; move(at: P): void; drop(at: P | null): void }
+  /** Where the finger is while carrying, so the camera can move underneath it. */
+  private finger?: { x: number; y: number }
+  press!: (e: PointerEvent, post?: Post) => void
   /** Called when a building is tapped. */
   onPlace?: (post: Post) => void
   private plaza = new Container()
@@ -135,7 +141,7 @@ export class Scene {
   }
   get canRoam() { return this.roams }
   /** True just after a drag, so letting go does not count as a tap. */
-  get dragged() { return performance.now() - this.heldAt < 250 }
+  get dragged() { return performance.now() - this.movedAt < 250 }
 
   /** Where the town must sit for a point to be in the middle of the free space, without showing past its edges. */
   private seat(p: P): P {
@@ -155,17 +161,35 @@ export class Scene {
   private at: P = { x: 0, y: 0 }
 
   private drag(canvas: HTMLCanvasElement) {
-    let from: { id: number; x: number; y: number; at: P } | undefined
+    let from: { id: number; x: number; y: number; at: P; post?: Post } | undefined
     let going = false
-    canvas.addEventListener('pointerdown', (e) => {
-      if (!this.roams || !e.isPrimary) return
-      from = { id: e.pointerId, x: e.clientX, y: e.clientY, at: { ...this.at } }
+    this.press = (e, on) => {
+      if (!e.isPrimary || e.button) return
+      const hit = on ?? this.postAt(e.clientX, e.clientY)
+      const post = hit && this.carrier?.can(hit) ? hit : undefined
+      if (!post && !this.roams) return
+      from = { id: e.pointerId, x: e.clientX, y: e.clientY, at: { ...this.at }, post }
       going = false
-    })
+    }
+    canvas.addEventListener('pointerdown', (e) => this.press(e))
     addEventListener('pointermove', (e) => {
-      if (!from || e.pointerId !== from.id || !this.roams) return
+      if (!from || e.pointerId !== from.id) return
       const dx = e.clientX - from.x, dy = e.clientY - from.y
       if (!going && Math.hypot(dx, dy) < 7) return
+      this.movedAt = performance.now()
+      if (from.post) {
+        const at = this.toWorld(e.clientX, e.clientY)
+        if (!going) {
+          // from the middle of town, every place to drop them is in view
+          this.held = undefined
+          this.look(iso(9, 9))
+          this.carrier!.start(from.post, at)
+        }
+        going = true
+        this.finger = { x: e.clientX, y: e.clientY }
+        this.carrier!.move(at)
+        return
+      }
       going = true
       const mid = { x: innerWidth / this.scale / 2, y: (this.lid + innerHeight - this.dock) / this.scale / 2 }
       const x = from.at.x + dx / this.scale, y = from.at.y + dy / this.scale
@@ -174,7 +198,20 @@ export class Scene {
       this.heldAt = performance.now()
       this.aim(1)
     })
-    for (const end of ['pointerup', 'pointercancel'] as const) addEventListener(end, (e) => { if (e.pointerId === from?.id) from = undefined })
+    for (const end of ['pointerup', 'pointercancel'] as const) addEventListener(end, (e) => {
+      if (e.pointerId !== from?.id) return
+      if (going) this.movedAt = performance.now()
+      if (going && from.post) this.carrier!.drop(end === 'pointerup' ? this.toWorld(e.clientX, e.clientY) : null)
+      from = undefined
+      going = false
+      this.finger = undefined
+    })
+  }
+  toWorld(x: number, y: number): P { return { x: x / this.scale - this.root.x, y: y / this.scale - this.root.y } }
+  /** The building drawn at a point on the page. */
+  private postAt(x: number, y: number): Post | undefined {
+    const o = this.app.renderer.events.rootBoundary.hitTest(x / this.scale, y / this.scale)
+    return this.places().find(([, parts]) => parts.includes(o))?.[0]
   }
   /** World pixels to CSS pixels, for DOM labels. */
   toScreen(p: P): P {
@@ -407,6 +444,7 @@ export class Scene {
     const t = this.t
     this.back.update(dt, this.roams ? this.root.x - innerWidth / this.scale / 2 : 0)
     if (this.roams) this.aim(calm.matches ? 1 : Math.min(1, dt * 3.5))
+    if (this.finger) this.carrier?.move(this.toWorld(this.finger.x, this.finger.y))
     this.aunty.pivot.y = Math.sin(t * 5) > 0.6 ? 1 : 0
     this.dadi.pivot.y = Math.sin(t * 1.3) > 0.9 ? 1 : 0
     this.bro.pivot.y = Math.sin(t * 9) > 0 ? 1 : 0

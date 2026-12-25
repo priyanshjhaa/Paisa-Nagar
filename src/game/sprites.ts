@@ -72,6 +72,8 @@ export const trooper = (jacket: string) => texture([
   'kddkkkssssskk...', 'kddkjjkkkkjjk...', 'kDdkjjjyjjjjkkkk', 'kDdkjjjyjjssmmmk', 'kDDkkjjyjjkkkkk.', 'kkkkkbbbbbbk....', '..kaakbbkbbk....', '...kk.kbkkbk....', '.....kkkk.kkkk..',
 ], { k: '#4b3326', g: '#8ea75f', G: '#6f8a49', l: '#7fc4c9', w: '#fffaf0', s: '#c98d5f', d: '#c9cdbd', D: '#9aa08d', j: jacket, y: '#ffe3a3', m: '#8b8f80', b: '#7b6a52', a: '#ffa94d' })
 
+export const chappal = texture(['..bbbbb...', '.brrrrrbb.', 'brryrrrrrb', 'bryyyyrrrb', 'brryrrrrrb', '.brrrrrbb.', '..bbbbb...'], { b: '#4b3326', r: '#5b8fb9', y: '#ffd98c' })
+
 const FACES = { aunty }
 /** A character as an image, for the page rather than the canvas. */
 export const portrait = (who: keyof typeof FACES) => (FACES[who].source.resource as HTMLCanvasElement).toDataURL()

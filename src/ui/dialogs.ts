@@ -48,12 +48,12 @@ export const menu = (s: Save | null) => {
     <small>${backupNote()}</small>`, labelled)
 }
 
-export const newspaper = (p: Paper, month: string, real: boolean, won: Badge[] = []) => open<'again' | 'dream' | 'menu'>('paper', `
+export const newspaper = (p: Paper, month: string, real: boolean, won: Badge[] = [], hits = 0) => open<'again' | 'dream' | 'menu'>('paper', `
   <header><span>${month} edition</span><h1>The Paisa Times</h1><span>Price: one chai</span></header>
   <h2>${esc(p.headline)}</h2>
   <p class="deck">${esc(p.deck)}</p>
   ${won.length ? `<ul class="won">${won.map((b) => `<li>${medal(b)}<span><b>${LEVELS[b.level]} badge: ${b.name}</b>${b.level < 3 ? `Next level: ${b.goal}` : 'Highest level'}</span></li>`).join('')}</ul>` : ''}
-  <div class="cols">${p.stories.map((s) => `<article><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p></article>`).join('')}</div>
+  <div class="cols">${p.stories.map((s) => `<article><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p></article>`).join('')}${hits ? `<article><h3>${hits} Chappal${hits > 1 ? 's' : ''} Thrown Overnight</h3><p>Monsters report bruised feelings. The bills did not change by a single rupee, but the Mayor is said to feel much better.</p></article>` : ''}</div>
   ${ledger('The month in exact rupees', 'Net worth at the start', 'Net worth now', p)}
   <div class="choices">${real ? '<button class="go" value="menu">Done</button>' : '<button class="go" value="menu">Main menu</button><button class="alt" value="again">Play this month again</button>'}
   <button class="alt" value="dream">Dream about next year</button></div>`)

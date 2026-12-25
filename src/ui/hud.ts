@@ -52,6 +52,7 @@ export class Hud {
       <button class="speaker" data-audio="all" aria-label="Sound" title="Sound on or off"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M1 6h3l4-4v12l-4-4H1z"/><path class="waves" fill="none" stroke="currentColor" stroke-width="1.6" d="M10.5 5.5q2 2.5 0 5M12.5 3.5q3.5 4.5 0 9"/><path class="off" stroke="currentColor" stroke-width="1.8" d="M10.5 5.5l4.5 5M15 5.5l-4.5 5"/></svg></button>
       <button id="guide" class="speaker book" aria-label="Guide" title="Guide">?</button>
       <button id="menu" class="speed left" hidden>Leave this month</button>
+      <p id="hits" class="hits" hidden></p>
       <button id="speed" class="speed" hidden aria-pressed="false">Fast forward</button>`
 
     sound.label()
@@ -91,6 +92,11 @@ export class Hud {
     })
   }
   planning(on: boolean) { $('.posts').hidden = $('.chowk').hidden = $('#menu').hidden = !on }
+  /** The night's chappal count, or null to put it away. */
+  hits(n: number | null) {
+    $('#hits').hidden = n === null
+    if (n !== null) $('#hits').innerHTML = `<b>${n ? `${n} chappal${n > 1 ? 's' : ''} landed` : 'Tap the monsters to throw chappals'}</b><span>Just for fun. Your bills stay the same.</span>`
+  }
   speed(shown: boolean, fast: boolean) {
     $('#speed').hidden = !shown
     $('#speed').setAttribute('aria-pressed', String(fast))
@@ -104,7 +110,7 @@ export class Hud {
       $<HTMLButtonElement>(`[data-slot=${slot}][data-dir="1"]`).disabled = !s.canAdd(slot)
     }
     $('#ask').textContent = s.real ? 'Where did your money go?' : 'Send your money to work'
-    $('#scale').textContent = `Each tap sends ${rupees(s.citizen)}. Hold + to send more, or type an amount.`
+    $('#scale').textContent = `Each tap sends ${rupees(s.citizen)}. Hold + for more, type an amount, or drag people from the Chowk.`
     $('#help').hidden = !s.help
     $('#help').textContent = s.help ?? ''
     $('#chowk').textContent = rupees(s.chowk)
