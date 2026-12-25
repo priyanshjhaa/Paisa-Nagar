@@ -9,6 +9,8 @@ export class Labels {
 
   private put(el: HTMLElement, p: P) {
     const s = this.toScreen(p)
+    // a building's sign leaves the screen with its building; anything being said stays readable
+    if (el.classList.contains('sign')) el.style.visibility = s.x < 0 || s.x > innerWidth ? 'hidden' : ''
     const half = el.offsetWidth / 2
     const x = Math.max(half + 6, Math.min(innerWidth - half - 6, s.x))
     el.style.transform = `translate(${x}px, ${s.y}px) translate(-50%, -100%)`

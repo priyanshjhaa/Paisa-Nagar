@@ -12,6 +12,8 @@ Your numbers stay in your browser's local storage. Nothing is sent anywhere. Cle
 
 **Phase 4, Time travel:** ride up to 30 years ahead, change a habit and watch the skyline change. It draws one steady line from guesses you can edit, before taxes and fees. It is an illustration, not financial advice.
 
+**Phase 5, Sound and badges:** music and effects made in the browser with no audio files, badges for steady habits (never for market luck), and a larger town on phones that you can drag around.
+
 ```bash
 npm install
 npm run dev     # http://localhost:5183
@@ -20,6 +22,7 @@ npm test
 
 - `src/engine` holds the money rules. Whole rupees, no drawing code. The only randomness is Dream Town's, and it is seeded.
 - `src/game` draws the town (PixiJS) and plays out what the engine decided.
+- `src/audio` synthesises the music and effects.
 - `src/ui` holds the panels, dialogs and newspaper.
 
 Real financial data must never be committed. `src/engine/sample.ts` is fictional.

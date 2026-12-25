@@ -1,3 +1,4 @@
+import { sound } from '../audio/sound'
 import type { Allocation } from '../engine/types'
 import { parseRupees, plain, rupees } from '../engine/format'
 
@@ -43,8 +44,11 @@ export class Hud {
         <p id="hint"></p>
         <button id="night" class="go">Let night fall</button>
       </section>
+      <button class="speaker" data-audio="all" aria-label="Sound" title="Sound on or off"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M1 6h3l4-4v12l-4-4H1z"/><path class="waves" fill="none" stroke="currentColor" stroke-width="1.6" d="M10.5 5.5q2 2.5 0 5M12.5 3.5q3.5 4.5 0 9"/><path class="off" stroke="currentColor" stroke-width="1.8" d="M10.5 5.5l4.5 5M15 5.5l-4.5 5"/></svg></button>
       <button id="menu" class="speed left" hidden>Leave this month</button>
       <button id="speed" class="speed" hidden aria-pressed="false">Fast forward</button>`
+
+    sound.label()
 
     // Hold to keep sending. Keyboard presses arrive as clicks with detail 0.
     for (const b of document.querySelectorAll<HTMLButtonElement>('[data-slot]')) {

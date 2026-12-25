@@ -1,4 +1,5 @@
 import type { Container } from 'pixi.js'
+import { sound } from '../audio/sound'
 import { spoken } from '../engine/format'
 import { addMonths, GUESSES, NOTHING, range, todayMoney, townToday, travel, YEARS, type Guesses, type Habits, type Path, type Start, type WhatIf } from '../engine/future'
 import { assets, netWorth } from '../engine/month'
@@ -19,6 +20,7 @@ export class TimeTravel {
     const { g } = this
     g.stage(start.town, month)
     document.body.classList.add('future')
+    sound.setMood('future')
     g.scene.headroom = 215
     g.scene.fit()
     let guesses = saved ?? GUESSES
@@ -71,6 +73,8 @@ export class TimeTravel {
       g.speak(who, text)
     }
 
+    const celebrate = () => { if (!said.has('free')) sound.play('win') }
+
     const render = async (glide = true) => {
       const me = ++trip
       const path = viewChanged ? mine : base
@@ -99,6 +103,7 @@ export class TimeTravel {
       }, { changed: changed(), viewChanged, today })
       g.scene.sky = year >= 15 ? 26 : 0 // by then, obviously, the autos fly
 
+      if (path.loanFree && m >= path.loanFree) celebrate()
       if (path.loanFree && m >= path.loanFree) speak('free', 'uncle', 'No EMI. I am proud. Slightly.')
       if (netWorth(real) >= 1e7 && netWorth(start.town) < 1e7) speak('crore', 'bro', 'CROREPATI, BRO!')
       if (year >= 15) speak('fly', 'dadi', 'Flying autos. Still no change for ₹500.')
@@ -122,6 +127,7 @@ export class TimeTravel {
       if (year === YEARS) { year = 0; await render() }
       while (driving && year < YEARS) {
         year++
+        sound.play('tick')
         await render()
         await g.clock.wait(0.12)
       }
@@ -131,7 +137,7 @@ export class TimeTravel {
 
     await new Promise<void>((leave) => {
       g.panel = new TimePanel({
-        year: (y) => { driving = false; year = y; void render() },
+        year: (y) => { driving = false; if (y !== year) sound.play('tick'); year = y; void render() },
         drive: () => void drive(),
         whatIf: (w) => { what = w; viewChanged = true; said.delete('card'); compute(); void render() },
         view: (v) => { viewChanged = v; void render() },

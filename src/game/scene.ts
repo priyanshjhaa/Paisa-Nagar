@@ -2,6 +2,8 @@ import { Application, Container, Graphics, Sprite, TextureSource } from 'pixi.js
 import { box, faceL, faceR, ground, iso, quad, shade, type P } from './iso'
 import { aunty, bro, cow, dadi, uncle } from './sprites'
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+
 export interface Heights { sip: number; stocks: number; epf: number; vault: number; wall: number }
 /** Heights are in pixels. These turn months of bills into pixels.
  * Building height from months of bills held there. It flattens out so crores still fit on screen. */
@@ -35,6 +37,15 @@ export class Scene {
   heights: Heights = { sip: 0, stocks: 0, epf: 0, vault: 0, wall: 0 }
   /** Extra space above the town on phones, in CSS pixels. */
   headroom = 0
+  /** Height of the panels along the bottom of a phone, in CSS pixels. */
+  dock = 70
+  /** On phones the town is bigger than the screen and a camera moves over it. */
+  private roams = false
+  private focus: () => P = () => iso(9, 9)
+  private moving = false
+  private focusAt = 0
+  private held?: P
+  private heldAt = -1e9
   /** How high the autos fly. */
   sky = 0
 
@@ -62,6 +73,7 @@ export class Scene {
     this.aunty.zIndex = 25
     this.setNight(0)
     this.fit()
+    this.drag(canvas)
     addEventListener('resize', () => this.fit())
   }
 
@@ -88,12 +100,65 @@ export class Scene {
     const w = innerWidth, h = innerHeight
     const narrow = w < 820
     const roomH = narrow ? h - 400 : h - 20
-    this.scale = Math.max(0.55, Math.min(w / 636, roomH / 410))
+    // Time travel (headroom) compares the whole skyline, so there everything stays in view.
+    this.roams = narrow && !this.headroom
+    const whole = Math.min(w / 636, roomH / 410)
+    this.scale = this.roams ? Math.max(whole, Math.min(1, Math.max(0.8, roomH / 410))) : Math.max(0.55, whole)
     this.app.renderer.resize(Math.ceil(w / this.scale), Math.ceil(h / this.scale))
     this.app.canvas.style.width = `${Math.ceil(w / this.scale) * this.scale}px`
     this.app.canvas.style.height = `${Math.ceil(h / this.scale) * this.scale}px`
+    if (this.roams) return this.aim(1)
     const top = narrow ? (this.headroom || 80 + Math.max(0, roomH - 80 - 410 * this.scale) / 2) / this.scale + 74 : (h / this.scale - 410) / 2 + 74
     this.root.position.set(Math.round(w / this.scale / 2 - 16), Math.round(top))
+  }
+  /** Turns the phone camera towards a spot, or keeps it on something that moves. */
+  look(at: P | (() => P)) {
+    this.moving = typeof at === 'function'
+    this.focus = typeof at === 'function' ? at : () => at
+    this.focusAt = performance.now()
+  }
+  get canRoam() { return this.roams }
+  /** True just after a drag, so letting go does not count as a tap. */
+  get dragged() { return performance.now() - this.heldAt < 250 }
+
+  /** Where the town must sit for a point to be in the middle of the free space, without showing past its edges. */
+  private seat(p: P): P {
+    const w = innerWidth / this.scale, top = 64 / this.scale, bottom = (innerHeight - this.dock) / this.scale
+    const fit = (want: number, lo: number, hi: number, a: number, b: number) => (b - a >= hi - lo ? (a + b - lo - hi) / 2 : Math.max(b - hi, Math.min(a - lo, want)))
+    return { x: fit(w / 2 - p.x, -300, 344, 0, w), y: fit((top + bottom) / 2 - p.y, -84, 326, top, bottom) }
+  }
+  private aim(k: number) {
+    // A drag wins for a moment, then the camera goes back to work if there is something newer to see.
+    if (this.held && performance.now() - this.heldAt > 2500 && (this.moving || this.focusAt > this.heldAt)) this.held = undefined
+    const to = this.seat(this.held ?? this.focus())
+    const { root } = this
+    const near = (a: number, b: number) => (Math.abs(b - a) < 1 ? b : a + (b - a) * k)
+    this.at = k === 1 ? to : { x: near(this.at.x, to.x), y: near(this.at.y, to.y) }
+    root.position.set(Math.round(this.at.x), Math.round(this.at.y))
+  }
+  private at: P = { x: 0, y: 0 }
+
+  private drag(canvas: HTMLCanvasElement) {
+    let from: { id: number; x: number; y: number; at: P } | undefined
+    let going = false
+    canvas.addEventListener('pointerdown', (e) => {
+      if (!this.roams || !e.isPrimary) return
+      from = { id: e.pointerId, x: e.clientX, y: e.clientY, at: { ...this.at } }
+      going = false
+    })
+    addEventListener('pointermove', (e) => {
+      if (!from || e.pointerId !== from.id || !this.roams) return
+      const dx = e.clientX - from.x, dy = e.clientY - from.y
+      if (!going && Math.hypot(dx, dy) < 7) return
+      going = true
+      const mid = { x: innerWidth / this.scale / 2, y: (64 + innerHeight - this.dock) / this.scale / 2 }
+      const x = from.at.x + dx / this.scale, y = from.at.y + dy / this.scale
+      const seat = this.seat({ x: mid.x - x, y: mid.y - y })
+      this.held = { x: mid.x - seat.x, y: mid.y - seat.y }
+      this.heldAt = performance.now()
+      this.aim(1)
+    })
+    for (const end of ['pointerup', 'pointercancel'] as const) addEventListener(end, (e) => { if (e.pointerId === from?.id) from = undefined })
   }
   /** World pixels to CSS pixels, for DOM labels. */
   toScreen(p: P): P {
@@ -117,7 +182,7 @@ export class Scene {
   }
 
   shake(g: Container, amount = 3): (k: number) => void {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {}
+    if (calm.matches) return () => {}
     return (k: number) => { g.pivot.x = k >= 1 ? 0 : Math.round(Math.sin(k * 40) * amount * (1 - k)) }
   }
   get wallParts() { return this.wall }
@@ -300,6 +365,7 @@ export class Scene {
   update(dt: number) {
     this.t += dt
     const t = this.t
+    if (this.roams) this.aim(calm.matches ? 1 : Math.min(1, dt * 3.5))
     this.aunty.pivot.y = Math.sin(t * 5) > 0.6 ? 1 : 0
     this.dadi.pivot.y = Math.sin(t * 1.3) > 0.9 ? 1 : 0
     this.bro.pivot.y = Math.sin(t * 9) > 0 ? 1 : 0

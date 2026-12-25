@@ -1,4 +1,5 @@
 import type { Container } from 'pixi.js'
+import { sound } from '../audio/sound'
 import { DreamRun, drawYear, judge, MONTHS, type EventId, type MonthReport, type Setup } from '../engine/dream'
 import { signed, rupees } from '../engine/format'
 import { netWorth } from '../engine/month'
@@ -47,11 +48,14 @@ export class DreamTown {
       this.g.stage(start, month)
       document.body.classList.add('dream')
       this.g.hud.phase('Dreaming')
+      this.g.scene.dock = 200
+      sound.setMood('dream')
       this.setup = await dreamSetup(this.setup)
       const run = new DreamRun(start, month, this.setup, drawYear(seed))
       await this.live(run)
       this.g.hud.speed(false, false)
       this.g.clock.speed = 1
+      sound.play('paper')
       const next = await verdict(judge(run))
       this.bar.hide()
       if (next === 'real') break
@@ -75,6 +79,7 @@ export class DreamTown {
       run.choose(pick)
       this.sync(run)
       const cost = netWorth(run.town) - before
+      if (cost) sound.play(cost < 0 ? 'bite' : 'coins')
       if (cost) g.labels.pop(signed(cost), iso(9, 9, 40), cost < 0 ? 'loss' : 'gain')
       const say = REACTIONS[`${id}:${pick}`]
       if (say) g.speak(say[0], say[1])
@@ -83,6 +88,7 @@ export class DreamTown {
     if (run.fellAt !== null) await this.collapse()
     else {
       g.hud.phase('December. Still standing.')
+      sound.play('win')
       g.speak('aunty', 'One year. Twelve bricks. Next.')
       await g.clock.wait(1.8)
     }
@@ -98,11 +104,15 @@ export class DreamTown {
     const { g } = this
     const { scene, clock, labels } = g
     if (r.salary > 0) {
+      sound.play('coins')
       void clock.tween(1.5, (k) => scene.setTrain(lerp(20, -9, k)))
       labels.pop(signed(r.salary), iso(6, 2.4, 34), 'gain')
     } else labels.pop('No train this month', iso(6, 2.4, 34), 'loss')
     if (r.cousinPaid !== undefined) labels.pop(r.cousinPaid ? `The tip paid ${rupees(r.cousinPaid)}?!` : 'The cousin has changed his number', iso(9, 12, 20), r.cousinPaid ? 'gain' : 'loss')
+    scene.look(iso(7, 5))
     await clock.wait(0.7)
+    scene.look(iso(12.5, 9))
+    sound.play('stomp')
 
     if (!calm.matches) void clock.tween(0.5, (k) => scene.setNight(ease(k) * 0.75))
     const mob = [...new Set<BillId>(run.month.bills.filter((b) => b.expected).map((b) => b.id))]
@@ -123,6 +133,8 @@ export class DreamTown {
   /** A quick bit of theatre before the card appears. */
   private async omen(id: EventId) {
     const { scene, clock } = this.g
+    sound.play('omen')
+    if (id === 'crash') scene.look(iso(12.6, 5.5))
     if (id === 'crash') {
       this.g.speak('bro', 'bro. BRO.')
       await clock.tween(0.9, scene.shake(scene.towers, 5))
@@ -137,6 +149,9 @@ export class DreamTown {
     const { g } = this
     const { scene, clock } = g
     g.hud.phase('The card is maxed out. The town is falling!')
+    scene.look(iso(11, 8))
+    sound.play('crash')
+    sound.play('bad')
     g.speak('uncle', 'I am not moving.')
     const parts: Container[] = [scene.towers, scene.sip, ...scene.wallParts]
     parts.forEach((p) => void clock.tween(1.6, scene.shake(p, 5)))

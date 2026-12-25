@@ -3,6 +3,9 @@ import { monthKey, monthLabel, rupees, signed } from '../engine/format'
 import { netWorth } from '../engine/month'
 import { PLANS, PREMIUM, type DreamRun, type EventCard, type PlanId, type Setup, type Verdict } from '../engine/dream'
 import type { Paper } from '../engine/paper'
+import { sound } from '../audio/sound'
+import { LEVELS, type Badge } from '../engine/badges'
+import { medal } from './badges'
 import { backupNote } from './books'
 import { esc, open } from './open'
 
@@ -14,7 +17,10 @@ const ledger = (caption: string, first: string, last: string, v: { opening: numb
     <tr class="total"><th scope="row">${last}</th><td>${rupees(v.closing)}</td></tr>
   </table>`
 
-export type Go = 'real' | 'sample' | 'dream' | 'time' | 'hall' | 'ledger' | 'backup'
+const audio = '<div class="audio"><button class="link" data-audio="music"></button><button class="link" data-audio="effects"></button></div>'
+const labelled = { init: (d: HTMLDialogElement) => sound.label(d) }
+
+export type Go = 'real' | 'sample' | 'dream' | 'time' | 'hall' | 'ledger' | 'badges' | 'backup'
 
 /** The front gate. What it offers depends on whether you have a town yet. */
 export const menu = (s: Save | null) => {
@@ -30,22 +36,25 @@ export const menu = (s: Save | null) => {
     <button class="alt" value="sample">Try it with made-up numbers</button>
     <div class="two"><button class="alt" value="dream">Dream Town</button><button class="alt" value="time">Time travel</button></div>
     <button class="link" value="backup">Restore a backup</button>
-    <small>Your numbers never leave this browser.</small>`)
+    ${audio}
+    <small>Your numbers never leave this browser.</small>`, labelled)
   const early = s.nextMonth > monthKey(new Date())
   return open<Go>('intro', `${top}
     <p class="sub">Net worth ${rupees(netWorth(townFrom(s)))}</p>
     ${early ? `<p>You are all caught up. ${monthLabel(s.nextMonth)} can be played once it begins.</p>` : `<button class="go" value="real">Play ${monthLabel(s.nextMonth)}</button>`}
     <div class="two"><button class="alt" value="dream">Dream Town</button><button class="alt" value="time">Time travel</button></div>
-    <div class="two"><button class="alt" value="ledger">Ledger</button><button class="alt" value="hall">Town Hall</button></div>
+    <div class="two"><button class="alt" value="ledger">Ledger</button><button class="alt" value="badges">Badges</button><button class="alt" value="hall">Town Hall</button></div>
     <button class="link" value="backup">Backup and restore</button>
     <button class="link" value="sample">Demo town</button>
-    <small>${backupNote()}</small>`)
+    ${audio}
+    <small>${backupNote()}</small>`, labelled)
 }
 
-export const newspaper = (p: Paper, month: string, real: boolean) => open<'again' | 'dream' | 'menu'>('paper', `
+export const newspaper = (p: Paper, month: string, real: boolean, won: Badge[] = []) => open<'again' | 'dream' | 'menu'>('paper', `
   <header><span>${month} edition</span><h1>The Paisa Times</h1><span>Price: one chai</span></header>
   <h2>${esc(p.headline)}</h2>
   <p class="deck">${esc(p.deck)}</p>
+  ${won.length ? `<ul class="won">${won.map((b) => `<li>${medal(b)}<span><b>${LEVELS[b.level]} badge: ${b.name}</b>${b.level < 3 ? `Next level: ${b.goal}` : 'Highest level'}</span></li>`).join('')}</ul>` : ''}
   <div class="cols">${p.stories.map((s) => `<article><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p></article>`).join('')}</div>
   ${ledger('The month in exact rupees', 'Net worth at the start', 'Net worth now', p)}
   <div class="choices">${real ? '<button class="go" value="menu">Done</button>' : '<button class="go" value="menu">Main menu</button><button class="alt" value="again">Play this month again</button>'}

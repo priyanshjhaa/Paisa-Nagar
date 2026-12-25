@@ -1,4 +1,6 @@
 import { Container, Graphics } from 'pixi.js'
+import { sound } from '../audio/sound'
+import { newBadges } from '../engine/badges'
 import { checkBalances, closeMonth, dreamMonth, expectAccounts, monthFrom, townFrom, usual, type Save } from '../engine/books'
 import { monthLabel, rupees, signed, spoken } from '../engine/format'
 import { citizenValue, expectedBills, monthsOfCover, netWorth, resolveMonth } from '../engine/month'
@@ -8,6 +10,7 @@ import { startFromSample, startFromSave, usualHabits } from '../engine/future'
 import { isOurs, load, store } from '../engine/store'
 import type { Allocation, Attack, BillId, Month, MonthResult, Town } from '../engine/types'
 import { alertBox, backupRoom, balanceCheck, ledgerBook, monthForm, townHall } from '../ui/books'
+import { cabinet } from '../ui/badges'
 import { menu, newspaper } from '../ui/dialogs'
 import { Hud, type Slot } from '../ui/hud'
 import { Labels } from '../ui/labels'
@@ -22,6 +25,8 @@ import { TimeTravel } from './timetravel'
 import { rat } from './sprites'
 
 const POST: Record<Slot, Post> = { wall: 'wall', sip: 'sip', stocks: 'stocks', prepay: 'cannon' }
+/** Where the phone camera looks when money is sent somewhere. */
+const SPOT: Record<Slot, P> = { wall: iso(15, 11), sip: iso(4.5, 12), stocks: iso(12.6, 5.5), prepay: iso(13, 11.5) }
 const nobody = (): Allocation => ({ wall: 0, sip: 0, stocks: 0, prepay: 0 })
 
 export class Game {
@@ -42,6 +47,7 @@ export class Game {
   private dayOver?: (played: boolean) => void
   private unit = citizenValue(sampleTown)
   private quipAt = 0
+  private hinted = false
   /** On screen only while time travelling. */
   panel?: TimePanel
 
@@ -75,6 +81,7 @@ export class Game {
       else if (go === 'time') await this.ride(auto)
       else if (go === 'hall') await this.keep(await townHall(this.save))
       else if (go === 'ledger' && this.save) await this.keep(await ledgerBook(this.save))
+      else if (go === 'badges' && this.save) await cabinet(this.save)
       else if (go === 'backup') {
         const done = await backupRoom(this.save)
         if (done === 'erased') this.save = null
@@ -123,6 +130,7 @@ export class Game {
       await this.payday()
       if (!(await this.plan())) return
       const result = await this.night(async (r) => r)
+      sound.play('paper')
       const next = await newspaper(writePaper(result), this.month.label, false)
       if (next === 'again') continue
       if (next === 'dream') await dream.play(result.closing, sampleMonth)
@@ -145,7 +153,10 @@ export class Game {
       await this.keep(closeMonth(save, checked, accounts, writePaper(checked).headline))
       return checked
     })
-    if (await newspaper(writePaper(result), label, true) === 'dream') await dream.play(townFrom(this.save!), dreamMonth(this.save!))
+    const won = newBadges(save.history, this.save!.history)
+    sound.play('paper')
+    if (won.length) setTimeout(() => sound.play('badge'), 900)
+    if (await newspaper(writePaper(result), label, true, won) === 'dream') await dream.play(townFrom(this.save!), dreamMonth(this.save!))
   }
 
   /** Lets one of the locals comment. */
@@ -178,7 +189,7 @@ export class Game {
       o.eventMode = 'static'
       o.cursor = 'pointer'
       o.on('pointertap', () => {
-        if (performance.now() < this.quipAt) return
+        if (performance.now() < this.quipAt || this.scene.dragged) return
         this.quipAt = performance.now() + 1300
         const l = lines()
         this.labels.say(l[Math.floor(Math.random() * l.length)], () => ({ x: o.x, y: o.y - up }))
@@ -222,6 +233,9 @@ export class Game {
     this.hud.planning(false)
     this.scene.setNight(0)
     this.scene.setTrain(30)
+    this.scene.dock = 70
+    this.scene.look(iso(9, 9))
+    sound.setMood('day')
     this.show(town)
   }
 
@@ -229,9 +243,12 @@ export class Game {
     const { month } = this
     this.hud.phase(`Payday, ${month.label}`)
     this.hud.speed(true, this.clock.speed > 1)
+    this.scene.look(iso(6, 4))
     if (month.salary > 0) {
+      sound.play('train')
       await this.clock.tween(2.4, (k) => this.scene.setTrain(lerp(20, 3, 1 - (1 - k) ** 2)))
       this.labels.pop(`Salary ${signed(month.salary)}`, iso(6, 2.4, 34), 'gain')
+      sound.play('coins')
       const n = this.heads(month.salary)
       const each = Math.ceil(n / 45)
       for (let i = 0; i < n; i += each) {
@@ -272,6 +289,10 @@ export class Game {
     // Cannon money stays yours until it is fired at the loan.
     if (s !== 'prepay') this.town[s] += diff
     const walk = this.heads(want) - this.heads(had)
+    if (diff) {
+      sound.play(diff > 0 ? 'send' : 'back')
+      this.scene.look(SPOT[s])
+    }
     if (walk > 0) this.crowd.move('chowk', POST[s], walk)
     else if (walk < 0) this.crowd.move(POST[s], 'chowk', -walk)
     this.redraw()
@@ -302,10 +323,17 @@ export class Game {
     this.hud.speed(false, false)
     this.planning = true
     this.hud.planning(true)
+    this.scene.dock = 365
+    this.scene.look(iso(9, 9))
     this.renderPlan()
+    if (this.scene.canRoam && !this.hinted) {
+      this.hinted = true
+      this.labels.say('Drag the town to look around', () => iso(9, 9, 24), 4000)
+    }
     const played = await new Promise<boolean>((r) => { this.dayOver = r })
     this.dayOver = undefined
     this.planning = false
+    this.scene.dock = 70
     this.hud.planning(false)
     return played
   }
@@ -320,7 +348,7 @@ export class Game {
     let last: P = { x: m.x, y: m.y - up }
     const head = () => (m.destroyed ? last : (last = { x: m.x, y: m.y - up }))
     m.on('pointertap', () => {
-      if (performance.now() < this.quipAt) return
+      if (performance.now() < this.quipAt || this.scene.dragged) return
       this.quipAt = performance.now() + 1300
       const l = poke
       this.labels.say(l[Math.floor(Math.random() * l.length)], head, 1600)
@@ -362,6 +390,9 @@ export class Game {
     this.hud.speed(true, this.clock.speed > 1)
     const bg = document.body
     bg.classList.add('night')
+    sound.play('dusk')
+    sound.setMood('night')
+    this.scene.look(iso(14, 9.5))
     await this.clock.tween(1.6, (k) => this.scene.setNight(ease(k)))
 
     const emi = books.attacks.find((a) => a.bill.id === 'emi')
@@ -372,6 +403,8 @@ export class Game {
     }
     showLoan()
     if (boss) {
+      this.scene.look(iso(16, 13))
+      sound.play('stomp')
       await boss.walk({ x: 18.6, y: 15.4 }, 1.8)
       if (this.sent.prepay > 0) await this.fire(boss.m, showLoan)
     }
@@ -380,6 +413,9 @@ export class Game {
       const lines = this.real && a.bill.id === 'wedding' ? SURPRISE : LINES[a.bill.id]
       const m = this.monster(a.bill.id, { x: 21.5, y: 9 }, lines.poke)
       this.hud.phase(a.bill.expected ? `${a.bill.name} wants ${rupees(a.paid)}.` : `${a.bill.name}! The scouts missed this one.`)
+      const { m: body } = m
+      this.scene.look(() => (body.destroyed ? iso(14, 9.5) : { x: body.x, y: body.y }))
+      sound.play('stomp')
       this.labels.say(lines.arrive, m.head, 1700 / this.clock.speed + 400)
       await m.walk({ x: 12.4, y: 9 }, 2)
       await this.raid(a, m)
@@ -391,6 +427,8 @@ export class Game {
     if (emi && boss && bar) {
       const over = () => ({ x: boss.head().x, y: boss.head().y - 24 })
       this.hud.phase('Here comes the big one.')
+      this.scene.look(() => (boss.m.destroyed ? iso(14, 9.5) : { x: boss.m.x, y: boss.m.y - 20 }))
+      sound.play('roar')
       this.labels.say(LINES.emi.arrive, over, 2000)
       await boss.walk({ x: 18.6, y: 9 }, 0.8)
       await boss.walk({ x: 12.8, y: 9 }, 1.8)
@@ -402,7 +440,7 @@ export class Game {
       await this.clock.wait(1)
       const beaten = books.closing.loan === 0
       this.labels.say(beaten ? 'It is over? But... we had something.' : LINES.emi.leave, over, 1700)
-      if (beaten) this.hud.phase('EMI-zilla is defeated!')
+      if (beaten) { this.hud.phase('EMI-zilla is defeated!'); sound.play('win') }
       await boss.walk({ x: 21.5, y: 9 }, 2.1)
       this.labels.unpin(bar)
       boss.m.destroy({ children: true })
@@ -411,6 +449,9 @@ export class Game {
     if (books.closing.chowk > 0) await this.ratWatch(books.idleErosion)
 
     this.hud.phase('Morning.')
+    this.scene.look(iso(9, 9))
+    sound.play('morning')
+    sound.setMood('day')
     bg.classList.remove('night')
     await this.clock.tween(1.4, (k) => this.scene.setNight(1 - ease(k)))
     const result = await morning(books)
@@ -440,6 +481,7 @@ export class Game {
       const a = { x: cannon.x + 17, y: cannon.y - 17 }
       const b = { x: target.x - 4, y: target.y - 30 }
       cannon.pivot.x = 4
+      sound.play('boom')
       await this.clock.tween(0.38, (k) => {
         ball.position.set(lerp(a.x, b.x, k), lerp(a.y, b.y, k) - Math.sin(k * Math.PI) * 30)
         cannon.pivot.x = Math.round(4 * (1 - k))
@@ -460,6 +502,7 @@ export class Game {
     if (a.fromChowk > 0) {
       this.town.chowk -= a.fromChowk
       this.labels.pop(rupees(-a.fromChowk), iso(9, 9, 30), 'loss')
+      sound.play('bite')
       await this.eat(this.crowd.setCount('chowk', this.heads(this.town.chowk)), mouth())
       this.redraw()
     }
@@ -467,6 +510,7 @@ export class Game {
       this.hud.phase('The Chowk is empty. They are smashing the Wall!')
       await m.walk({ x: 14, y: 10.2 }, 0.7)
       this.town.wall -= a.fromWall
+      sound.play('crash')
       const gone = this.crowd.setCount('wall', this.heads(this.town.wall))
       this.redraw()
       this.labels.pop(`Wall ${rupees(-a.fromWall)}`, iso(15.7, 12, 40), 'loss')
@@ -476,6 +520,7 @@ export class Game {
     if (a.onCard > 0) {
       this.hud.phase('Nothing left. The card comes out.')
       this.town.card += a.onCard
+      sound.play('bad')
       this.redraw()
       this.labels.pop(`Credit card debt ${rupees(a.onCard)}`, iso(9, 9, 44), 'loss')
       await this.clock.wait(1.2)
@@ -485,6 +530,8 @@ export class Game {
   private async ratWatch(lost: number) {
     this.hud.phase('Something is nibbling at the idle cash.')
     const r = this.scene.person(rat, 20, 10)
+    this.scene.look(iso(11, 10))
+    sound.play('squeak')
     r.scale.x = -1
     const run = (x0: number, x1: number, d: number) => this.clock.tween(d, (k) => {
       this.scene.place(r, lerp(x0, x1, k), 10)
