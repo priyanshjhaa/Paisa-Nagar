@@ -6,6 +6,7 @@ import type { Paper } from '../engine/paper'
 import { sound } from '../audio/sound'
 import { LEVELS, type Badge } from '../engine/badges'
 import { medal } from './badges'
+import { backupDue, lastBackup } from '../engine/store'
 import { backupNote } from './books'
 import { esc, open } from './open'
 
@@ -21,7 +22,7 @@ const tile = (value: Go, title: string, note: string, cls = 'alt') => `<button c
 const audio = '<div class="audio"><button class="link" data-audio="music"></button><button class="link" data-audio="effects"></button></div>'
 const labelled = { init: (d: HTMLDialogElement) => sound.label(d) }
 
-export type Go = 'real' | 'sample' | 'dream' | 'time' | 'hall' | 'ledger' | 'badges' | 'backup' | 'guide' | 'tour'
+export type Go = 'real' | 'sample' | 'dream' | 'time' | 'hall' | 'ledger' | 'badges' | 'backup' | 'guide' | 'tour' | 'about'
 
 /** The front gate. What it offers depends on whether you have a town yet. */
 export const menu = (s: Save | null) => {
@@ -34,18 +35,19 @@ export const menu = (s: Save | null) => {
     <button class="link" value="guide">Read the guide</button>
     <button class="link" value="backup">Restore a backup</button>
     ${audio}
-    <small>Your numbers never leave this browser.</small>`, labelled)
+    <small>Your numbers never leave this browser. <button class="link fine" value="about">Privacy and disclaimer</button></small>`, labelled)
   const early = s.nextMonth > monthKey(new Date())
   return open<Go>('intro', `${top}
     <p class="sub">Net worth ${rupees(netWorth(townFrom(s)))}</p>
     ${early ? `<p>You are all caught up. ${monthLabel(s.nextMonth)} can be played once it begins.</p>` : `${tile('real', `Play ${monthLabel(s.nextMonth)}`, 'Bring in the salary, send it out, meet the bills', 'go')}`}
     <div class="two">${tile('dream', 'Dream Town', 'A wild year in a minute')}${tile('time', 'Time travel', 'See 30 years ahead')}</div>
+    ${backupDue(s, lastBackup()) ? `<button class="remind" value="backup"><b>Time for a backup</b><span>${s.history.length} month${s.history.length > 1 ? 's' : ''} of your town ${s.history.length > 1 ? 'live' : 'lives'} only in this browser</span></button>` : ''}
     <div class="two">${tile('ledger', 'Ledger', 'Your past months')}${tile('badges', 'Badges', 'Your good habits')}</div>
     <div class="two">${tile('hall', 'Town Hall', 'Edit your details')}${tile('guide', 'Guide', 'How it all works')}</div>
     <button class="link" value="backup">Backup and restore</button>
     <button class="link" value="tour">Practice month</button>
     ${audio}
-    <small>${backupNote()}</small>`, labelled)
+    <small>${backupNote()}. <button class="link fine" value="about">Privacy and disclaimer</button></small>`, labelled)
 }
 
 export const newspaper = (p: Paper, month: string, real: boolean, won: Badge[] = [], hits = 0) => open<'again' | 'dream' | 'menu'>('paper', `

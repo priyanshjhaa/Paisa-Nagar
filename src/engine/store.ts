@@ -29,4 +29,10 @@ export function fromBackup(text: string): Save {
   return parseSave(raw)
 }
 export const lastBackup = (box: Storage = localStorage) => box.getItem(BACKED_UP)
+/** True once there is real history to lose and no backup from the last 30 days. */
+export function backupDue(s: Save, last: string | null, now = new Date()) {
+  if (!s.history.length) return false
+  const then = last ? Date.parse(`${last}T00:00`) : NaN
+  return !(now.getTime() - then < 30 * 864e5)
+}
 export const markBackup = (day: string, box: Storage = localStorage) => box.setItem(BACKED_UP, day)

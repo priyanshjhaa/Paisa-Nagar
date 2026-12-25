@@ -32,3 +32,19 @@ npm test
 - `src/ui` holds the panels, dialogs and newspaper.
 
 Real financial data must never be committed. `src/engine/sample.ts` is fictional.
+
+## Putting it online
+
+It is a static site with no server and no keys. On Cloudflare Pages, connect this repository and use:
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Build command | `npm test && npm run build` |
+| Output directory | `dist` |
+| Environment variable | `SITE_URL`, the full address, such as `https://your-project.pages.dev` |
+
+- A failing test stops the site from being published.
+- `public/_headers` sets the security rules. `npm run preview` serves the built site with the same rules, at http://localhost:4183.
+- Give the game its own address. Browsers share saved data between all sites on the same address, so avoid `username.github.io/project`.
+- Saves belong to one address. To move a town, download a backup from the old address and restore it on the new one.

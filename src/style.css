@@ -206,6 +206,9 @@ body.month #phase { display: none; }
 .coachend { display: flex; align-items: center; gap: 8px; margin-top: 6px; } .coachend .go { width: auto; font-size: 16px; padding: 6px 18px 4px; margin: 0 0 4px; } .coachend .link { font-size: 14px; padding: 6px 4px 2px; }
 .tile b, .tile span { display: block; line-height: 1.2; } .tile span { font-size: 13px; font-weight: 500; } .intro .tile { padding: 9px 10px 7px; } .two .alt { flex: 1 1 0; }
 
+.link.fine { font-size: 14px; padding: 2px 4px; }
+.remind { display: block; width: 100%; margin: 8px 0 4px; padding: 7px 12px 5px; background: #e4efcd; border: 2px dashed #4f7a3a; border-radius: 14px; } .remind:hover { background: #d3e3b4; } .remind b, .remind span { display: block; line-height: 1.25; } .remind span { font-size: 13px; }
+
 /* Playing with your hands */
 .sign { touch-action: none; } body.night .sign { pointer-events: none; opacity: .75; }
 .carry { z-index: 5; background: var(--gold); border: 2px solid var(--ink); border-radius: 12px; font-weight: 800; font-size: 17px; padding: 3px 11px 0; box-shadow: 0 3px 0 rgb(75 51 38 / .7); }

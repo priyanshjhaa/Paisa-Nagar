@@ -10,6 +10,7 @@ import { startFromSample, startFromSave, usualHabits } from '../engine/future'
 import { isOurs, load, store } from '../engine/store'
 import type { Allocation, Attack, BillId, Month, MonthResult, Town } from '../engine/types'
 import { alertBox, backupRoom, balanceCheck, ledgerBook, monthForm, townHall } from '../ui/books'
+import { about } from '../ui/about'
 import { cabinet } from '../ui/badges'
 import { Coach } from '../ui/coach'
 import { guide, type Art } from '../ui/guide'
@@ -108,6 +109,7 @@ export class Game {
       jump = undefined
       if (go === 'guide') { if (await this.openGuide(true) === 'tour') jump = 'tour' }
       else if (go === 'tour') { if (await this.demo(dream, true) === 'hall') jump = 'hall' }
+      else if (go === 'about') await about()
       else if (go === 'sample') await this.demo(dream)
       else if (go === 'real' && this.save) await this.play(this.save, dream)
       else if (go === 'dream') await (this.save ? dream.play(townFrom(this.save), dreamMonth(this.save)) : dream.play(sampleTown, sampleMonth))
