@@ -1,5 +1,7 @@
 import { sound } from '../audio/sound'
 import type { Allocation } from '../engine/types'
+import type { BillId } from '../engine/types'
+import { MONSTERS } from './places'
 import { times, type Power, type Tally } from '../engine/brawl'
 import { PLANS, type PlanId } from '../engine/plans'
 import { parseRupees, plain, rupees } from '../engine/format'
@@ -64,6 +66,7 @@ export class Hud {
       <button id="menu" class="speed left" hidden>Leave this month</button>
       <section class="hits" aria-label="Night fight" hidden>
         <div class="tally"><b><span id="laddoos">0</span> laddoos</b><em id="streak"></em></div>
+        <p id="trick" role="status"></p>
         <div class="powers">${POWERS.map((p) => `<button data-power="${p.id}" title="${p.from}"><b>${p.name}</b><span></span></button>`).join('')}</div>
       </section>
       <button id="speed" class="speed" hidden aria-pressed="false">Fast forward</button>`
@@ -128,11 +131,14 @@ export class Hud {
     document.querySelectorAll<HTMLElement>('[data-plan]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.plan === id)))
   }
   /** The night's score and powers, or null to put them away. */
-  fight(t: Tally | null, left?: Record<Power, number>, on = false) {
+  fight(t: Tally | null, left?: Record<Power, number>, who?: BillId) {
+    const on = !!who
     $('.hits').hidden = !t
     if (!t || !left) return
     $('#laddoos').textContent = String(t.laddoos)
     const x = times(t.streak)
+    const hint = who ? MONSTERS[who].trick : 'Get ready for the next one.'
+    if ($('#trick').textContent !== hint) $('#trick').textContent = hint
     $('#streak').textContent = t.streak > 1 ? `${t.streak} in a row${x > 1 ? `, x${x}` : ''}` : on ? 'Tap the monster!' : ''
     for (const { id } of POWERS) {
       const b = $<HTMLButtonElement>(`[data-power=${id}]`)

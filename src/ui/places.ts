@@ -12,12 +12,12 @@ export const PLACES: Record<Post, { name: string; plain: string; what: string }>
   cannon: { name: 'The Cannon', plain: 'Extra loan payment', what: 'Extra money fired at your loan, on top of the EMI. A smaller loan means less interest next month.' },
 }
 
-export const MONSTERS: Record<BillId, { name: string; what: string }> = {
-  rent: { name: 'Rent Rakshas', what: 'Your rent or home costs. Always first in line.' },
-  groceries: { name: 'Angry Onion', what: 'Groceries. Gets angrier when prices rise.' },
-  delivery: { name: 'Delivery Swarm', what: 'Eating out and ordering in. Small bites, many mouths.' },
-  power: { name: 'Bijli Bhoot', what: 'Electricity, phone and internet.' },
-  other: { name: 'Shopping Bag', what: 'Everything else you spend on.' },
-  wedding: { name: "Cousin's Baraat", what: 'A surprise nobody planned for. This is what the Wall is for.' },
-  emi: { name: 'EMI-zilla', what: 'Your loan. Comes every month and leaves for good only when the loan is paid off.' },
+export const MONSTERS: Record<BillId, { name: string; what: string; trick: string }> = {
+  rent: { name: 'Rent Rakshas', what: 'Your rent or home costs. Always first in line.', trick: 'It slams the door. Wait for it to open, or use a power.' },
+  groceries: { name: 'Angry Onion', what: 'Groceries. Gets angrier when prices rise.', trick: 'It makes your eyes water. Keep hitting to clear them.' },
+  delivery: { name: 'Delivery Swarm', what: 'Eating out and ordering in. Small bites, many mouths.', trick: 'It splits into five riders. Tap each one.' },
+  power: { name: 'Bijli Bhoot', what: 'Electricity, phone and internet.', trick: 'It cuts the lights. Tap to shine a torch, and look for the eyes.' },
+  other: { name: 'Shopping Bag', what: 'Everything else you spend on.', trick: 'It throws sales at you. Say no thanks: buying makes it stronger.' },
+  wedding: { name: "Cousin's Baraat", what: 'A surprise nobody planned for. This is what the Wall is for.', trick: 'It showers cash envelopes. Tap them for extra laddoos.' },
+  emi: { name: 'EMI-zilla', what: 'Your loan. Comes every month and leaves for good only when the loan is paid off.', trick: 'It charges interest. Stop hitting and it heals.' },
 }

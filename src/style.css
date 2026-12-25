@@ -223,6 +223,15 @@ body.month #phase { display: none; }
 .tweakline { display: flex; justify-content: center; gap: 12px; }
 .fought { display: flex; align-items: center; gap: 14px; background: #fff3d2; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 14px 6px; margin: 12px 0; font-family: 'Baloo 2', sans-serif; font-size: 14px; } .fought b { display: block; font-size: 18px; line-height: 1.2; } .stars { flex: none; font-size: 30px; line-height: 1; color: #d9861a; } .stars i { font-style: normal; color: #d8c39c; }
 
+/* Monsters and their tricks */
+#trick { font-size: 14px; line-height: 1.25; min-height: 18px; margin-bottom: 7px; } b.trick { font-size: 15px; color: #9a4a1e; }
+#dark { position: fixed; inset: 0; pointer-events: none; --x: 50vw; --y: 50vh; background: radial-gradient(circle at var(--x) var(--y), rgb(20 12 34 / .1) 40px, rgb(20 12 34 / .95) 105px); }
+.eyes { display: flex; gap: 6px; animation: glow 1.5s ease-in-out infinite; } .eyes i { width: 6px; height: 9px; border-radius: 3px; background: #fff27a; box-shadow: 0 0 9px #ffd23f; } @keyframes glow { 0%, 100% { opacity: 0 } 45%, 70% { opacity: 1 } }
+.offer { z-index: 6; pointer-events: auto; width: 186px; background: #fff27a; border: 3px solid #a8361f; border-radius: 14px; box-shadow: 0 4px 0 var(--ink); padding: 7px 8px 9px; text-align: center; touch-action: manipulation; display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.offer b { grid-column: 1 / -1; color: #a8361f; font-size: 19px; font-weight: 800; line-height: 1; } .offer span { grid-column: 1 / -1; font-size: 12px; line-height: 1.15; white-space: normal; }
+.offer button { background: #fff; border: 2px solid var(--ink); border-radius: 9px; font-weight: 700; font-size: 13px; padding: 8px 2px 6px; } .offer [data-buy] { background: #c0523a; color: #fff; }
+.shagun { z-index: 6; pointer-events: auto; cursor: pointer; touch-action: manipulation; width: 46px; height: 36px; display: grid; place-items: center; background: #c0523a; color: #ffd76a; border: 3px solid var(--ink); outline: 2px solid #ffd23f; outline-offset: -6px; border-radius: 9px; font-weight: 800; font-size: 17px; }
+
 /* The laddoo shop and the daily fight */
 .shop { background: var(--white); border: 4px solid var(--ink); border-radius: 22px; padding: 18px 24px 0; width: min(760px, calc(100vw - 16px)); }
 .shop h2 { font: 800 28px/1.1 'Baloo 2', sans-serif; padding-right: 40px; } .shop h3 { font-size: 18px; margin: 14px 0 6px; }

@@ -24,6 +24,8 @@ Your numbers stay in your browser's local storage. Nothing is sent anywhere. Cle
 
 **Phase 10, Reasons to come back:** a one-minute daily fight with a new twist and line-up each day and a streak bonus, and a laddoo shop for throwing things, saris and town decorations. Laddoos are won, never sold.
 
+**Phase 11, Monsters with tricks:** each monster fights its own way and each trick has an answer. Rent slams the door, the onion makes your eyes water, the riders split up, Bijli Bhoot cuts the lights, the shopping bag throws sales at you, the baraat showers cash and EMI-zilla charges interest whenever you stop.
+
 ```bash
 npm install
 npm run dev     # http://localhost:5183

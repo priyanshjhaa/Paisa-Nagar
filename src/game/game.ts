@@ -181,7 +181,7 @@ export class Game {
       const n = twist.mods.powers
       this.fight.begin({ wall: n, sip: n, stocks: n })
       this.raiding = this.scene.still = true
-      this.scene.dock = 150
+      this.scene.dock = 175
       this.score()
       for (const [i, id] of monsters.entries()) {
         const m = this.monster(id, { x: 21.5, y: 9 })
@@ -646,7 +646,7 @@ export class Game {
     }
     this.fight.begin(charges(this.town, this.sent))
     this.raiding = this.scene.still = true
-    this.scene.dock = 150
+    this.scene.dock = 175
     this.score()
     showLoan()
     if (boss) {
@@ -734,7 +734,7 @@ export class Game {
     this.hud.phase(beaten ? `Beaten! It takes only the bill, ${rupees(a.paid)}, and goes.` : `It got through and takes the bill, ${rupees(a.paid)}.`)
     this.labels.say(beaten ? 'Okay, okay! Just the bill!' : 'Ha! Too slow, Mayor!', m.head, 1500)
   }
-  private score() { if (this.raiding) this.hud.fight(this.fight.tally, this.fight.left, this.fight.on) }
+  private score() { if (this.raiding) this.hud.fight(this.fight.tally, this.fight.left, this.fight.who) }
   /** How the night went, for the newspaper. Remembers the best night on this device. */
   private fought() {
     const { tally } = this.fight

@@ -23,8 +23,8 @@ const pages = (art: Art, tour: boolean): [string, string][] => [
     ${tour ? '<button class="go" value="tour">Show me with a practice month</button>' : ''}`],
   ['Buildings', `<p class="lead">Every building is a kind of money. The bigger it is, the more it holds. Tap any of them in the town.</p>
     <ul class="things">${(Object.keys(PLACES) as Post[]).map((k) => item(art[k], PLACES[k].plain, PLACES[k].name, PLACES[k].what)).join('')}</ul>`],
-  ['Monsters', `<p class="lead">Every monster is a bill. You cannot beat them, except one. You can only be ready.</p>
-    <ul class="things">${(Object.keys(MONSTERS) as BillId[]).map((k) => item(art[k], MONSTERS[k].name, '', MONSTERS[k].what)).join('')}</ul>`],
+  ['Monsters', `<p class="lead">Every monster is a bill, and each has its own trick. Knock them out for laddoos. The bill still gets paid.</p>
+    <ul class="things">${(Object.keys(MONSTERS) as BillId[]).map((k) => item(art[k], MONSTERS[k].name, '', `${MONSTERS[k].what} <b class="trick">Trick:</b> ${MONSTERS[k].trick}`)).join('')}</ul>`],
   ['Your own money', `
     <p class="lead">The town becomes a real money diary once you put your own numbers in.</p>
     <ol class="how">
