@@ -35,11 +35,17 @@ export const uncle = texture([
   'BBBwwBBwwBBB', 'b..ww..ww..b', 'b..kk..kk..b',
 ], { g: '#e4e6ee', s: '#a86e45', k: '#241a22', w: '#fdfdff', v: '#8a4b2c', b: '#7a4a24', B: '#5a3418' })
 
-export const aunty = texture([
+const AUNTY = [
   '....hhh.....', '..hhhhhh....', '..hsssss....', '..hskrks.rrr', '...sssss.rrr', '..ppppy..s..',
   '.pppppyypss.', '.ppppyyppp..', '.spppyyppp..', '..ppyyppp...', '..ppyyppp...', '..ppyypppp..',
   '.pppyypppp..', '.pppyypppp..', '..yyyyyyy...',
-], { h: '#20151c', s: '#b87a4f', k: '#20151c', r: '#d1462f', p: '#e0218a', y: '#ffd23f' })
+]
+const drape = (p: string, y: string) => texture(AUNTY, { h: '#20151c', s: '#b87a4f', k: '#20151c', r: '#d1462f', p, y })
+/** SIP Aunty in each sari the laddoo shop sells. */
+export const saris: Record<string, Texture> = {
+  pink: drape('#e0218a', '#ffd23f'), peacock: drape('#168a8f', '#f0b93a'), marigold: drape('#f28c1e', '#fff0a8'), bridal: drape('#b3172b', '#ffd76a'),
+}
+export const aunty = saris.pink
 
 export const bro = texture([
   '..hhhhh...', '.hhhhhhh..', '.hsssssh..', '.kkkkkkk..', '..sssss...', '..sswss...', '.eeeeeee..',
@@ -72,8 +78,15 @@ export const trooper = (jacket: string) => texture([
   'kddkkkssssskk...', 'kddkjjkkkkjjk...', 'kDdkjjjyjjjjkkkk', 'kDdkjjjyjjssmmmk', 'kDDkkjjyjjkkkkk.', 'kkkkkbbbbbbk....', '..kaakbbkbbk....', '...kk.kbkkbk....', '.....kkkk.kkkk..',
 ], { k: '#4b3326', g: '#8ea75f', G: '#6f8a49', l: '#7fc4c9', w: '#fffaf0', s: '#c98d5f', d: '#c9cdbd', D: '#9aa08d', j: jacket, y: '#ffe3a3', m: '#8b8f80', b: '#7b6a52', a: '#ffa94d' })
 
-export const chappal = texture(['..bbbbb...', '.brrrrrbb.', 'brryrrrrrb', 'bryyyyrrrb', 'brryrrrrrb', '.brrrrrbb.', '..bbbbb...'], { b: '#4b3326', r: '#5b8fb9', y: '#ffd98c' })
+const CHAPPAL = ['..bbbbb...', '.brrrrrbb.', 'brryrrrrrb', 'bryyyyrrrb', 'brryrrrrrb', '.brrrrrbb.', '..bbbbb...']
+/** What Aunty throws. */
+export const weapons: Record<string, Texture> = {
+  blue: texture(CHAPPAL, { b: '#4b3326', r: '#5b8fb9', y: '#ffd98c' }),
+  kolhapuri: texture(CHAPPAL, { b: '#4b2a14', r: '#b9743a', y: '#f3d3a0' }),
+  belan: texture(['..bbbbbbbb..', 'bbrrrrrrrrbb', 'yyrwwwrrrryy', 'bbrrrrrrrrbb', '..bbbbbbbb..'], { b: '#4b3326', r: '#d9a066', w: '#f3cf9a', y: '#8a4b2c' }),
+  cooker: texture(['....kk.....', '..bbbbbb...', '.bgggggGb..', '.bwggggGbkk', '.bwggggGbkk', '.bgggggGb..', '..bbbbbb...'], { b: '#4b3326', g: '#c3cbd6', G: '#8d97a8', w: '#ffffff', k: '#2b2d3a' }),
+  gold: texture(CHAPPAL, { b: '#8a5a08', r: '#f5bd2f', y: '#fff6c9' }),
+}
 
-const FACES = { aunty }
-/** A character as an image, for the page rather than the canvas. */
-export const portrait = (who: keyof typeof FACES) => (FACES[who].source.resource as HTMLCanvasElement).toDataURL()
+/** A character or thing as an image, for the page rather than the canvas. */
+export const portrait = (t: Texture) => (t.source.resource as HTMLCanvasElement).toDataURL()

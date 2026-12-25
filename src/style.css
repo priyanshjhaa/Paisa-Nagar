@@ -223,6 +223,17 @@ body.month #phase { display: none; }
 .tweakline { display: flex; justify-content: center; gap: 12px; }
 .fought { display: flex; align-items: center; gap: 14px; background: #fff3d2; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 14px 6px; margin: 12px 0; font-family: 'Baloo 2', sans-serif; font-size: 14px; } .fought b { display: block; font-size: 18px; line-height: 1.2; } .stars { flex: none; font-size: 30px; line-height: 1; color: #d9861a; } .stars i { font-style: normal; color: #d8c39c; }
 
+/* The laddoo shop and the daily fight */
+.shop { background: var(--white); border: 4px solid var(--ink); border-radius: 22px; padding: 18px 24px 0; width: min(760px, calc(100vw - 16px)); }
+.shop h2 { font: 800 28px/1.1 'Baloo 2', sans-serif; padding-right: 40px; } .shop h3 { font-size: 18px; margin: 14px 0 6px; }
+.purse { display: inline-block; background: #fff3d2; border: 2px solid var(--ink); border-radius: 12px; padding: 4px 14px 2px; margin-top: 8px; } .purse b { font-size: 21px; font-variant-numeric: tabular-nums; }
+.shelf { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 10px; }
+.shelf li { display: flex; gap: 11px; border: 2px solid #e3cda6; border-radius: 16px; padding: 9px; } .shelf li.on { border-color: var(--ink); background: #fff3d2; }
+.shelf b { font-size: 16px; line-height: 1.2; } .shelf p { font-size: 13px; line-height: 1.2; margin-bottom: 6px; } .shelf .pic { width: 70px; height: 70px; } .shelf .pic img { width: 56px; height: 56px; object-fit: contain; image-rendering: pixelated; }
+.shelf button { background: var(--gold); border: 2px solid var(--ink); border-radius: 11px; box-shadow: 0 2px 0 var(--ink); font-weight: 700; font-size: 14px; padding: 6px 12px 4px; } .shelf button:disabled { background: #efe0c4; color: #735841; border-color: #c9ae88; box-shadow: none; cursor: default; }
+.daily { text-align: center; } .daily small { font-weight: 700; color: #9a4a1e; } .daily .stars { font-size: 44px; } .daily p { margin-inline: auto; }
+.week { list-style: none; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; } .week li { border-radius: 9px; background: #f3e2c2; color: #735841; font-size: 13px; font-weight: 700; padding: 6px 0 4px; } .week .past { background: var(--gold); color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+
 /* Guide */
 .guide { background: var(--white); border: 4px solid var(--ink); border-radius: 22px; padding: 0; width: min(760px, calc(100vw - 16px)); height: min(640px, calc(100dvh - 24px)); }
 .guide[open] { display: flex; flex-direction: column; overflow: hidden; }
@@ -256,6 +267,7 @@ body.month #phase { display: none; }
   .hits { left: 8px; right: 8px; width: auto; bottom: 56px; padding: 5px 10px 10px; border-radius: 14px; } .tally b { font-size: 16px; } .tally em { font-size: 13px; }
   /* no room for both, so the amounts take the place of the plans */
   .posts:has(.rows:not([hidden])) .plans { display: none; } .plans { margin-top: 0; } .tweakline .link { padding: 6px 8px 2px; font-size: 14px; } .fought { gap: 10px; padding: 7px 10px 5px; } .stars { font-size: 24px; }
+  .shop { padding: 14px 14px 0; } .shelf { grid-template-columns: 1fr; gap: 8px; }
   .guide h2 { padding: 12px 16px 4px; } .tabs { padding: 4px 12px 10px; } #page { padding: 14px 16px 18px; } .things { grid-template-columns: 1fr; }
   .helper { top: 8px; right: 8px; } .intro { padding: 14px 16px; } .intro h1 { font-size: 48px; } .intro .sub { font-size: 17px; }
   .cabinet { padding: 14px 14px 0; } .cabinet ul { grid-template-columns: 1fr; gap: 10px; }

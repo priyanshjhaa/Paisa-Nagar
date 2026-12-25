@@ -2,14 +2,16 @@ import { Container, Graphics } from 'pixi.js'
 import { sound } from '../audio/sound'
 import { newBadges } from '../engine/badges'
 import { checkBalances, closeMonth, dreamMonth, expectAccounts, monthFrom, townFrom, usual, type Save } from '../engine/books'
-import { monthLabel, rupees, signed, spoken } from '../engine/format'
+import { dayKey, monthLabel, rupees, signed, spoken } from '../engine/format'
 import { citizenValue, expectedBills, monthsOfCover, netWorth, resolveMonth } from '../engine/month'
 import { writePaper } from '../engine/paper'
-import { stars } from '../engine/brawl'
+import { charges, stars } from '../engine/brawl'
+import { dailyFight } from '../engine/daily'
+import { earn, finishDaily, type Purse } from '../engine/purse'
 import { planAmounts, type PlanId } from '../engine/plans'
 import { sampleMonth, sampleTown } from '../engine/sample'
 import { startFromSample, startFromSave, usualHabits } from '../engine/future'
-import { bestNight, isOurs, keepBestNight, load, store } from '../engine/store'
+import { bestNight, isOurs, keepBestNight, load, loadPurse, store, storePurse } from '../engine/store'
 import type { Allocation, Attack, BillId, Month, MonthResult, Town } from '../engine/types'
 import { alertBox, backupRoom, balanceCheck, ledgerBook, monthForm, townHall } from '../ui/books'
 import { about } from '../ui/about'
@@ -18,7 +20,7 @@ import { Coach } from '../ui/coach'
 import { guide, type Art } from '../ui/guide'
 import { PlaceCard } from '../ui/placecard'
 import { MONSTERS, PLACES } from '../ui/places'
-import { learned, menu, newspaper, type Go } from '../ui/dialogs'
+import { dailyDone, dailyIntro, learned, menu, newspaper, type Go } from '../ui/dialogs'
 import { Hud, type Slot } from '../ui/hud'
 import { Labels } from '../ui/labels'
 import type { TimePanel } from '../ui/timepanel'
@@ -31,7 +33,9 @@ import { iso, type P } from './iso'
 import { LINES, makeMonster, SURPRISE } from './monsters'
 import { Scene, tall, type Heights } from './scene'
 import { TimeTravel } from './timetravel'
-import { portrait, rat } from './sprites'
+import { DECOR } from './decor'
+import { portrait, rat, saris, weapons } from './sprites'
+import { shop } from '../ui/shop'
 
 const POST: Record<Slot, Post> = { wall: 'wall', sip: 'sip', stocks: 'stocks', prepay: 'cannon' }
 /** Where the phone camera looks when money is sent somewhere. */
@@ -115,11 +119,13 @@ export class Game {
     let jump: Go | undefined
     for (;;) {
       this.home()
-      const go: Go = jump ?? (await menu(this.save))
+      const go: Go = jump ?? (await menu(this.save, loadPurse()))
       jump = undefined
       if (go === 'guide') { if (await this.openGuide(true) === 'tour') jump = 'tour' }
       else if (go === 'tour') { if (await this.demo(dream, true) === 'hall') jump = 'hall' }
       else if (go === 'about') await about()
+      else if (go === 'shop') await this.browse()
+      else if (go === 'daily') { if (await this.daily() === 'shop') jump = 'shop' }
       else if (go === 'sample') await this.demo(dream)
       else if (go === 'real' && this.save) await this.play(this.save, dream)
       else if (go === 'dream') await (this.save ? dream.play(townFrom(this.save), dreamMonth(this.save)) : dream.play(sampleTown, sampleMonth))
@@ -137,10 +143,70 @@ export class Game {
 
   /** Shows whichever town is yours behind the menu. */
   private home() {
+    this.scene.dress(loadPurse())
     this.real = !!this.save
     if (this.save) this.stage(townFrom(this.save), monthFrom(this.save, usual(this.save)))
     else this.stage(sampleTown, sampleMonth)
     this.hud.phase(this.save ? `Next up: ${monthLabel(this.save.nextMonth)}` : 'Made-up numbers')
+  }
+
+  private shopArt?: Record<string, string>
+  private async browse() {
+    if (!this.shopArt) {
+      const art: Record<string, string> = {}
+      for (const all of [weapons, saris]) for (const [id, t] of Object.entries(all)) art[id] = portrait(t)
+      for (const [id, { draw }] of Object.entries(DECOR)) {
+        const g = draw()
+        art[id] = await this.scene.picture(g)
+        g.destroy()
+      }
+      this.shopArt = art
+    }
+    await shop(loadPurse(), this.shopArt, (p: Purse) => { storePurse(p); this.scene.dress(p) })
+  }
+
+  /** Five monsters in about a minute. It never reads or changes a rupee. */
+  private async daily(): Promise<'shop' | 'menu'> {
+    const day = dayKey()
+    const { twist, monsters } = dailyFight(day)
+    if (await dailyIntro(twist, monsters, loadPurse(), day) !== 'fight') return 'menu'
+    for (;;) {
+      this.home()
+      document.body.classList.add('night')
+      this.hud.phase(twist.name)
+      sound.play('dusk')
+      sound.setMood('night')
+      this.scene.look(iso(16.4, 9))
+      await this.clock.tween(1.2, (k) => this.scene.setNight(ease(k)))
+      const n = twist.mods.powers
+      this.fight.begin({ wall: n, sip: n, stocks: n })
+      this.raiding = this.scene.still = true
+      this.scene.dock = 150
+      this.score()
+      for (const [i, id] of monsters.entries()) {
+        const m = this.monster(id, { x: 21.5, y: 9 })
+        this.hud.phase(`${twist.name}: ${i + 1} of ${monsters.length}`)
+        sound.play(id === 'emi' ? 'roar' : 'stomp')
+        this.labels.say(LINES[id].arrive, m.head, 1500)
+        const beaten = await this.fight.meet(id, m.m, LINES[id].poke, { x: 21, y: 9 }, { x: 12.4, y: 9 }, twist.mods)
+        m.stand(this.fight.at)
+        if (!beaten) sound.play('bite')
+        this.labels.say(beaten ? 'I need an ice pack.' : 'Ha! I ate your samosa!', m.head, 1300)
+        await m.walk({ x: 21.5, y: 9 }, beaten ? 0.9 : 1.3)
+        m.m.destroy({ children: true })
+      }
+      const { tally } = this.fight
+      this.endRaid()
+      sound.play('morning')
+      sound.setMood('day')
+      document.body.classList.remove('night')
+      void this.clock.tween(1, (k) => this.scene.setNight(1 - ease(k)))
+      const { purse, ...won } = finishDaily(loadPurse(), day, tally.laddoos)
+      storePurse(purse)
+      if (won.gain + won.bonus > 0) sound.play('badge')
+      const next = await dailyDone({ ...tally, stars: stars(tally) }, won, purse)
+      if (next !== 'again') return next
+    }
   }
 
   private async ride(auto: TimeTravel) {
@@ -173,7 +239,7 @@ export class Game {
     for (;;) {
       this.real = false
       this.stage(sampleTown, sampleMonth)
-      if (taught) this.coach = new Coach(portrait('aunty'))
+      if (taught) this.coach = new Coach(portrait(saris[loadPurse().sari]))
       await this.teach('Namaste, Mayor! I am SIP Aunty. This town is made of your money, and each little person is about ₹2,000 of it.', () => this.spot('chowk'), 'Hello, Aunty')
       await this.payday()
       await this.teach('Your salary came in on the train. It is waiting at the Chowk. Think of the Chowk as your bank account.', () => this.spot('chowk'))
@@ -494,7 +560,7 @@ export class Game {
       this.dayOver = r
       if (this.coach) void this.planLesson()
       else if (this.real && !this.save?.history.length) {
-        this.coach = new Coach(portrait('aunty'))
+        this.coach = new Coach(portrait(saris[loadPurse().sari]))
         void this.teach('Your first real month! Copy what you truly did: how much you saved, invested or paid extra on a loan. Nothing at all? Leave them at zero.', '.posts', 'Okay').then(() => { this.coach = undefined })
       }
     })
@@ -578,7 +644,7 @@ export class Game {
     const showLoan = () => {
       if (bar) bar.innerHTML = `EMI-zilla <b>${rupees(this.town.loan)}</b><i style="width:${(this.town.loan / opening.loan) * 100}%"></i>`
     }
-    this.fight.begin({ ...this.town }, this.sent)
+    this.fight.begin(charges(this.town, this.sent))
     this.raiding = this.scene.still = true
     this.scene.dock = 150
     this.score()
@@ -674,6 +740,7 @@ export class Game {
     const { tally } = this.fight
     const best = bestNight()
     if (tally.laddoos > best) keepBestNight(tally.laddoos)
+    storePurse(earn(loadPurse(), tally.laddoos))
     return { ...tally, stars: stars(tally), record: tally.laddoos > best && best > 0, top: Math.max(best, tally.laddoos) }
   }
   private endRaid() {

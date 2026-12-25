@@ -17,10 +17,10 @@ export interface Tally { laddoos: number; streak: number; best: number; beaten: 
 export const newTally = (): Tally => ({ laddoos: 0, streak: 0, best: 0, beaten: 0, met: 0 })
 /** Every fourth hit in a row makes the next ones worth more, up to five times. */
 export const times = (streak: number) => Math.min(5, 1 + Math.floor(streak / 4))
-export function landed(t: Tally, damage: number) {
+export function landed(t: Tally, damage: number, worth = 1) {
   t.streak++
   t.best = Math.max(t.best, t.streak)
-  t.laddoos += damage * times(t.streak)
+  t.laddoos += Math.ceil(damage * times(t.streak) * worth)
 }
 export const missed = (t: Tally) => { t.streak = 0 }
 export const knockout = (t: Tally) => { t.beaten++; t.laddoos += 25 }

@@ -4,7 +4,6 @@ import type { Labels } from '../ui/labels'
 import { lerp, type Clock } from './clock'
 import type { P } from './iso'
 import type { Scene } from './scene'
-import { chappal } from './sprites'
 
 const WORDS = ['Bonk!', 'Thwack!', 'Phataak!', 'Dhishoom!', 'Chatak!']
 
@@ -24,7 +23,7 @@ export class Slippers {
     if (this.inAir > 7 || m.destroyed) return false
     this.inAir++
     sound.play('throw')
-    const s = new Sprite(chappal)
+    const s = new Sprite(this.scene.weapon)
     s.anchor.set(0.5)
     s.scale.set(2)
     this.scene.root.addChild(s)
@@ -32,7 +31,7 @@ export class Slippers {
     const from = { x: aunty.x, y: aunty.y - 26 }
     let to = { x: m.x + aim.x, y: m.y + aim.y }
     await this.clock.tween(0.28, (k) => {
-      if (!m.destroyed) to = { x: m.x + aim.x, y: m.y + aim.y - m.pivot.y }
+      if (!m.destroyed) to = { x: m.x + aim.x, y: m.y + aim.y - m.pivot.y * m.scale.y }
       s.position.set(lerp(from.x, to.x, k), lerp(from.y, to.y, k) - Math.sin(k * Math.PI) * 46)
       s.rotation = k * 14
     })
@@ -47,7 +46,7 @@ export class Slippers {
     if (this.inAir > 7) return false
     this.inAir++
     sound.play('throw')
-    const s = new Sprite(chappal)
+    const s = new Sprite(this.scene.weapon)
     s.anchor.set(0.5)
     s.scale.set(2)
     this.scene.root.addChild(s)

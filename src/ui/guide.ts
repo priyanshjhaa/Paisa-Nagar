@@ -18,7 +18,7 @@ const pages = (art: Art, tour: boolean): [string, string][] => [
       <li><b>Morning</b><p>The newspaper shows where every rupee went.</p></li>
     </ol>
     <p><b>Fighting well:</b> the head counts double, hits in a row are worth more, and a miss starts the count again. The Wall gives you Brick rain, SIP Niwas a Chappal storm and Bull Towers a Bull run, which can be huge or useless. Money in the building gives one use, and sending more that month gives two.</p>
-    <p>Laddoos and stars are only points. Beaten or not, a bill takes exactly what it costs.</p>
+    <p>Laddoos and stars are only points, to spend in the laddoo shop. Beaten or not, a bill takes exactly what it costs.</p>
     <p><b>How to do well:</b> leave enough at the Chowk for the bills, build a thick Wall for surprises, and put the rest to work.</p>
     ${tour ? '<button class="go" value="tour">Show me with a practice month</button>' : ''}`],
   ['Buildings', `<p class="lead">Every building is a kind of money. The bigger it is, the more it holds. Tap any of them in the town.</p>
@@ -35,6 +35,8 @@ const pages = (art: Art, tour: boolean): [string, string][] => [
     </ol>
     <p><b>Privacy:</b> your numbers stay in this browser and are never sent anywhere. Clearing browser data deletes them, so download a backup now and then.</p>`],
   ['More to do', `<ul class="things words">
+    <li><div><b>Daily fight</b><p>Five monsters and a new twist every day, in about a minute. Finish it daily to build a streak: the bonus grows for a week. Trying again pays only if you beat your score.</p></div></li>
+    <li><div><b>Laddoo shop</b><p>Spend the laddoos you win on things to throw, saris for SIP Aunty and decorations for the town. They are only for show, and cannot be bought with real money.</p></div></li>
     <li><div><b>Dream Town</b><p>A wild year in about a minute, on a copy of your town. Choose what to do when life happens, then see which choice mattered most. Your real numbers never change.</p></div></li>
     <li><div><b>Time travel</b><p>Slide up to 30 years ahead. Change a habit and watch the town grow or shrink. It is a rough guess, not a promise.</p></div></li>
     <li><div><b>Badges</b><p>For steady habits, never for luck.</p></div></li>

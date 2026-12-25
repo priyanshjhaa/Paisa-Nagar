@@ -16,6 +16,8 @@ export const plain = (n: number) => inr.format(n)
 export const monthLabel = (key: string) =>
   new Date(Number(key.slice(0, 4)), Number(key.slice(5)) - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
 export const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+/** A calendar day on the player's own clock, like 2026-12-25. */
+export const dayKey = (d = new Date()) => `${monthKey(d)}-${String(d.getDate()).padStart(2, '0')}`
 export const nextKey = (key: string) => monthKey(new Date(Number(key.slice(0, 4)), Number(key.slice(5)), 1))
 
 /** Big numbers the way people say them: ₹85,000, ₹32.4 lakh, ₹1.84 crore. */

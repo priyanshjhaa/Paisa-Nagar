@@ -22,6 +22,8 @@ Your numbers stay in your browser's local storage. Nothing is sent anywhere. Cle
 
 **Phase 9, Night fight:** one-tap plans (or tap a building) replace dragging, and the night is a proper fight with headshots, combos, powers from your buildings, stars and a best score. None of it changes a single rupee.
 
+**Phase 10, Reasons to come back:** a one-minute daily fight with a new twist and line-up each day and a streak bonus, and a laddoo shop for throwing things, saris and town decorations. Laddoos are won, never sold.
+
 ```bash
 npm install
 npm run dev     # http://localhost:5183

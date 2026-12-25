@@ -1,7 +1,8 @@
 import { BILL_TYPES, HOMES, KINDS, newId, townFrom, undoMonth, type Account, type Actuals, type Closed, type Kind, type Save, type UsualBill } from '../engine/books'
-import { monthKey, monthLabel, parseRupees, plain, rupees, signed } from '../engine/format'
+import { dayKey, monthKey, monthLabel, parseRupees, plain, rupees, signed } from '../engine/format'
 import { assets, netWorth } from '../engine/month'
-import { erase, fromBackup, lastBackup, markBackup, toBackup } from '../engine/store'
+import { erase, fromBackup, lastBackup, markBackup, toBackup, loadPurse, purseIn, storePurse } from '../engine/store'
+import { mergePurses, type Purse } from '../engine/purse'
 import type { BillId, Loan, MonthResult } from '../engine/types'
 import { esc, open } from './open'
 
@@ -270,12 +271,12 @@ export async function ledgerBook(s: Save): Promise<Save | null> {
 }
 
 const day = (iso: string) => new Date(`${iso}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })
-const today = () => { const d = new Date(); return `${monthKey(d)}-${String(d.getDate()).padStart(2, '0')}` }
+const today = () => dayKey()
 export const backupNote = () => { const b = lastBackup(); return b ? `Last backup: ${day(b)}` : 'Not backed up yet' }
 
 function download(s: Save) {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([toBackup(s)], { type: 'application/json' }))
+  a.href = URL.createObjectURL(new Blob([toBackup(s, loadPurse())], { type: 'application/json' }))
   a.download = `paisa-nagar-${today()}.backup.json`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
@@ -285,6 +286,7 @@ function download(s: Save) {
 /** Backup, restore and erase. Resolves with restored books, 'erased', or null. */
 export async function backupRoom(s: Save | null): Promise<Save | 'erased' | null> {
   let restored: Save | null = null
+  let won: Purse | null = null
   const v = await open('form small', `
     <h2>Backup</h2>
     <p>Your town lives only in this browser. Clearing browser data deletes it, so keep a backup somewhere safe.</p>
@@ -301,7 +303,9 @@ export async function backupRoom(s: Save | null): Promise<Save | 'erased' | null
         if (!file) return
         try {
           if (file.size > 5e6) throw new Error('That file is too big to be a Paisa Nagar backup.')
-          restored = fromBackup(await file.text())
+          const text = await file.text()
+          restored = fromBackup(text)
+          won = purseIn(text)
           d.querySelector<HTMLButtonElement>('[value=restore]')!.click()
         } catch (err) { d.querySelector('.error')!.textContent = (err as Error).message }
       })
@@ -312,11 +316,12 @@ export async function backupRoom(s: Save | null): Promise<Save | 'erased' | null
     const sure = await open('ask', `<h2>Restore this town?</h2><p>Net worth ${rupees(netWorth(townFrom(r)))}, ${r.history.length} month${r.history.length === 1 ? '' : 's'} played, ${monthLabel(r.nextMonth)} up next.</p>
       ${s ? '<p>It will replace the town in this browser now.</p>' : ''}<div class="choices"><button class="alt" value="no">Cancel</button><button class="go" value="yes">Restore</button></div>`)
     if (sure !== 'yes') return backupRoom(s)
+    if (won) storePurse(mergePurses(loadPurse(), won))
     markBackup(today()) // the file just used is a backup of exactly this town
     return r
   }
   if (v === 'erase') {
-    const sure = await open('ask', `<h2>Erase your town?</h2><p>All balances and ${s!.history.length} month${s!.history.length === 1 ? '' : 's'} of history will be deleted from this browser. Only a backup file can bring them back.</p>
+    const sure = await open('ask', `<h2>Erase your town?</h2><p>All balances and ${s!.history.length} month${s!.history.length === 1 ? '' : 's'} of history will be deleted from this browser, along with your laddoos and everything from the shop. Only a backup file can bring them back.</p>
       <div class="choices"><button class="go" value="no">Keep my town</button><button class="alt danger" value="yes">Erase everything</button></div>`)
     if (sure !== 'yes') return backupRoom(s)
     erase()

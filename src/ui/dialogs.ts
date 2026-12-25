@@ -1,6 +1,10 @@
 import type { Tally } from '../engine/brawl'
+import { ROUNDS, type TWISTS } from '../engine/daily'
+import { doneOn, streakOn, type Purse } from '../engine/purse'
+import { MONSTERS } from './places'
+import type { BillId } from '../engine/types'
 import { townFrom, type Save } from '../engine/books'
-import { monthKey, monthLabel, rupees, signed } from '../engine/format'
+import { dayKey, monthKey, plain, monthLabel, rupees, signed } from '../engine/format'
 import { netWorth } from '../engine/month'
 import { PLANS, PREMIUM, type DreamRun, type EventCard, type PlanId, type Setup, type Verdict } from '../engine/dream'
 import type { Paper } from '../engine/paper'
@@ -23,15 +27,22 @@ const tile = (value: Go, title: string, note: string, cls = 'alt') => `<button c
 const audio = '<div class="audio"><button class="link" data-audio="music"></button><button class="link" data-audio="effects"></button></div>'
 const labelled = { init: (d: HTMLDialogElement) => sound.label(d) }
 
-export type Go = 'real' | 'sample' | 'dream' | 'time' | 'hall' | 'ledger' | 'badges' | 'backup' | 'guide' | 'tour' | 'about'
+export type Go = 'real' | 'sample' | 'dream' | 'time' | 'hall' | 'ledger' | 'badges' | 'backup' | 'guide' | 'tour' | 'about' | 'daily' | 'shop'
+
+const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`
+const play = (p: Purse) => {
+  const today = dayKey(), streak = streakOn(p, today)
+  return `<div class="two">${tile('daily', 'Daily fight', doneOn(p, today) ? `Done! Streak: ${days(streak)}` : streak ? `Keep your ${streak}-day streak` : 'One minute, new each day')}${tile('shop', 'Laddoo shop', `You have ${plain(p.laddoos)}`)}</div>`
+}
 
 /** The front gate. What it offers depends on whether you have a town yet. */
-export const menu = (s: Save | null) => {
+export const menu = (s: Save | null, p: Purse) => {
   const top = '<h1 lang="hi">पैसा नगर</h1>'
   if (!s) return open<Go>('intro', `${top}
     <p class="sub">Grow your money. Guard it from your bills.</p>
     ${tile('tour', 'Show me how to play', 'A practice month with SIP Aunty, about 2 minutes', 'go')}
     ${tile('hall', 'Use my own money', 'Four short questions, then play your real months')}
+    ${play(p)}
     <div class="two">${tile('dream', 'Dream Town', 'A wild year in a minute')}${tile('time', 'Time travel', 'See 30 years ahead')}</div>
     <button class="link" value="guide">Read the guide</button>
     <button class="link" value="backup">Restore a backup</button>
@@ -41,6 +52,7 @@ export const menu = (s: Save | null) => {
   return open<Go>('intro', `${top}
     <p class="sub">Net worth ${rupees(netWorth(townFrom(s)))}</p>
     ${early ? `<p>You are all caught up. ${monthLabel(s.nextMonth)} can be played once it begins.</p>` : `${tile('real', `Play ${monthLabel(s.nextMonth)}`, 'Bring in the salary, send it out, meet the bills', 'go')}`}
+    ${play(p)}
     <div class="two">${tile('dream', 'Dream Town', 'A wild year in a minute')}${tile('time', 'Time travel', 'See 30 years ahead')}</div>
     ${backupDue(s, lastBackup()) ? `<button class="remind" value="backup"><b>Time for a backup</b><span>${s.history.length} month${s.history.length > 1 ? 's' : ''} of your town ${s.history.length > 1 ? 'live' : 'lives'} only in this browser</span></button>` : ''}
     <div class="two">${tile('ledger', 'Ledger', 'Your past months')}${tile('badges', 'Badges', 'Your good habits')}</div>
@@ -57,7 +69,7 @@ export const newspaper = (p: Paper, month: string, real: boolean, won: Badge[] =
   <header><span>${month} edition</span><h1>The Paisa Times</h1><span>Price: one chai</span></header>
   <h2>${esc(p.headline)}</h2>
   <p class="deck">${esc(p.deck)}</p>
-  ${night?.met ? `<div class="fought"><span class="stars" role="img" aria-label="${night.stars} of 3 stars">${'★'.repeat(night.stars)}<i>${'★'.repeat(3 - night.stars)}</i></span><p><b>${night.record ? 'New best night! ' : ''}${night.laddoos} laddoos</b>${night.beaten} of ${night.met} monsters knocked out, best run ${night.best} hits.${night.record ? '' : night.top === night.laddoos ? ' That is the score to beat.' : ` Your best night: ${night.top}.`} Every bill was still paid in full.</p></div>` : ''}
+  ${night?.met ? `<div class="fought"><span class="stars" role="img" aria-label="${night.stars} of 3 stars">${'★'.repeat(night.stars)}<i>${'★'.repeat(3 - night.stars)}</i></span><p><b>${night.record ? 'New best night! ' : ''}${night.laddoos} laddoos</b>${night.beaten} of ${night.met} monsters knocked out, best run ${night.best} hits.${night.record ? '' : night.top === night.laddoos ? ' That is the score to beat.' : ` Your best night: ${night.top}.`} Every bill was still paid in full. Your laddoos are waiting in the shop.</p></div>` : ''}
   ${won.length ? `<ul class="won">${won.map((b) => `<li>${medal(b)}<span><b>${LEVELS[b.level]} badge: ${b.name}</b>${b.level < 3 ? `Next level: ${b.goal}` : 'Highest level'}</span></li>`).join('')}</ul>` : ''}
   <div class="cols">${p.stories.map((s) => `<article><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p></article>`).join('')}</div>
   ${ledger('The month in exact rupees', 'Net worth at the start', 'Net worth now', p)}
@@ -105,3 +117,24 @@ export const verdict = (v: Verdict) => open<'same' | 'new' | 'real'>('paper drea
   <div class="choices"><button class="go" value="same">Same year, better choices</button>
   <button class="alt" value="new">Dream a new year</button>
   <button class="alt" value="real">Wake up</button></div>`)
+
+type Stars = Tally & { stars: number }
+const starRow = (n: number) => `<span class="stars" role="img" aria-label="${n} of 3 stars">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span>`
+/** The week ahead: one dot for each day of the streak, up to the biggest bonus. */
+const week = (streak: number) => `<ol class="week" aria-label="Streak: ${days(streak)}">${Array.from({ length: 7 }, (_, i) => `<li class="${i < streak ? 'past' : ''}">+${(i + 1) * 20}</li>`).join('')}</ol>`
+
+export const dailyIntro = (twist: (typeof TWISTS)[number], monsters: BillId[], p: Purse, day: string) => open<'fight' | 'menu'>('ask daily', `
+  <small>Daily fight</small><h2>${twist.name}</h2>
+  <p>${twist.what}</p>
+  <p class="hint">Tonight: ${monsters.map((m) => MONSTERS[m].name).join(', ')}.</p>
+  ${week(streakOn(p, day))}
+  <p class="hint">${doneOn(p, day) ? `You won ${plain(p.daily!.paid)} laddoos today. Beat that score to win the difference.` : 'Finish it each day for a bigger streak bonus. Your real money is never touched.'}</p>
+  <div class="choices"><button class="alt" value="menu">Back</button><button class="go" value="fight">Fight!</button></div>`)
+
+export const dailyDone = (t: Stars, won: { gain: number; bonus: number; streak: number }, p: Purse) => open<'again' | 'shop' | 'menu'>('ask daily', `
+  ${starRow(t.stars)}<h2>${t.beaten === ROUNDS ? 'Clean sweep!' : t.beaten ? `${t.beaten} of ${ROUNDS} knocked out` : 'They ate all the samosas'}</h2>
+  <p>You scored <b>${plain(t.laddoos)}</b>, with ${t.best} hits in a row.</p>
+  <p class="purse">${won.gain + won.bonus ? `<b>+${plain(won.gain + won.bonus)}</b> laddoos${won.bonus ? `, ${won.bonus} of them for your streak` : ''}` : 'No new laddoos: your earlier score today still stands'}</p>
+  ${week(won.streak)}
+  <p class="hint">Streak: ${days(won.streak)}. You now have ${plain(p.laddoos)} laddoos. A new fight arrives tomorrow.</p>
+  <div class="choices"><button class="alt" value="again">Try again</button><button class="alt" value="shop">Laddoo shop</button><button class="go" value="menu">Main menu</button></div>`)

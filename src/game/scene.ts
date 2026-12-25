@@ -3,7 +3,9 @@ import { phone, sideways } from '../screen'
 import { Backdrop } from './backdrop'
 import type { Post } from './crowd'
 import { box, faceL, faceR, ground, iso, quad, shade, type P } from './iso'
-import { aunty, bro, cow, dadi, uncle } from './sprites'
+import type { Purse } from '../engine/purse'
+import { DECOR } from './decor'
+import { aunty, bro, cow, dadi, saris, uncle, weapons } from './sprites'
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -54,6 +56,9 @@ export class Scene {
   private held?: P
   private heldAt = -1e9
   private movedAt = -1e9
+  /** What is being thrown tonight. */
+  weapon = weapons.blue
+  private bought: Container[] = []
   /** Set while taps are for fighting, so they never drag the town. */
   still = false
   press!: (e: PointerEvent) => void
@@ -201,6 +206,20 @@ export class Scene {
     return { x: (p.x + this.root.x) * this.scale, y: (p.y + this.root.y) * this.scale }
   }
 
+  /** Puts on, puts up and puts away whatever came from the laddoo shop. */
+  dress(p: Purse) {
+    this.weapon = weapons[p.weapon]
+    this.aunty.texture = saris[p.sari]
+    for (const g of this.bought) g.destroy()
+    this.bought = p.decor.map((id) => {
+      const { at, z, draw } = DECOR[id]
+      const g = draw()
+      this.place(g, at.x, at.y)
+      if (z) g.zIndex = z
+      this.things.addChild(g)
+      return g
+    })
+  }
   setNight(k: number) {
     this.night = k
     this.back.setNight(k)

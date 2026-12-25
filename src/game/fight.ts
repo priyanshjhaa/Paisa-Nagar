@@ -1,7 +1,8 @@
 import { Container, Graphics } from 'pixi.js'
 import { sound } from '../audio/sound'
-import { charges, HEALTH, knockout, landed, missed, newTally, type Power, type Tally } from '../engine/brawl'
-import type { Allocation, BillId, Town } from '../engine/types'
+import { HEALTH, knockout, landed, missed, newTally, type Power, type Tally } from '../engine/brawl'
+import { PLAIN, type Mods } from '../engine/daily'
+import type { BillId } from '../engine/types'
 import type { Labels } from '../ui/labels'
 import { lerp, type Clock } from './clock'
 import { iso, type P } from './iso'
@@ -21,7 +22,7 @@ const STYLE: Record<BillId, { secs: number; sway: number; beat: number; hop: num
 /** Hits above this line, measured from the feet, count double. */
 const HEAD: Record<BillId, number> = { rent: -34, delivery: -99, groceries: -24, power: -30, other: -30, wedding: -30, emi: -48 }
 
-interface Foe { id: BillId; m: Container; hp: number; back: number; pokes: string[] }
+interface Foe { id: BillId; m: Container; mods: Mods; hp: number; back: number; pokes: string[] }
 
 /** The playable part of the night: keep a monster away from the Chowk until it gives up. */
 export class Fight {
@@ -34,16 +35,21 @@ export class Fight {
 
   get on() { return !!this.foe }
 
-  begin(town: Town, sent: Allocation) {
+  begin(powers: Record<Power, number>) {
     this.tally = newTally()
-    this.left = charges(town, sent)
+    this.left = powers
     this.foe = undefined
   }
 
   /** The monster walks from one spot to another. Resolves true if it was knocked out on the way. */
-  async meet(id: BillId, m: Container, pokes: string[], from: P, to: P): Promise<boolean> {
-    const foe: Foe = (this.foe = { id, m, hp: HEALTH[id], back: 0, pokes })
-    const { secs, sway, beat, hop } = STYLE[id]
+  async meet(id: BillId, m: Container, pokes: string[], from: P, to: P, mods = PLAIN): Promise<boolean> {
+    const full = Math.max(1, Math.round(HEALTH[id] * mods.health))
+    m.scale.set(mods.size)
+    const foe: Foe = (this.foe = { id, m, mods, hp: full, back: 0, pokes })
+    const { sway, beat } = STYLE[id]
+    const secs = STYLE[id].secs * mods.secs
+    // a bouncing giant should still fit on the screen
+    const hop = mods.hop > 1 ? Math.min(30, 8 + STYLE[id].hop * mods.hop) : STYLE[id].hop
     this.tally.met++
     this.changed()
     const bar = this.labels.pin('foe', '', () => ({ x: m.x, y: m.y + 17 }))
@@ -60,9 +66,9 @@ export class Fight {
       const room = Math.max(0.3, Math.min(1, (x - 15.5) / 2.5)) * Math.min(1, t)
       this.at = { x, y: lerp(from.y, to.y, far) + Math.sin(t * beat) * sway * room }
       this.scene.place(m, this.at.x, this.at.y)
-      m.alpha = Math.max(0, Math.min(1, 20.8 - x)) * (id === 'power' ? 0.7 + Math.sin(t * 3) * 0.3 : 1)
+      m.alpha = Math.max(0, Math.min(1, 20.8 - x)) * (mods.fade ? 0.6 + Math.sin(t * 2.6) * 0.4 : id === 'power' ? 0.7 + Math.sin(t * 3) * 0.3 : 1)
       m.pivot.y = Math.abs(Math.round(Math.sin(t * 5) * hop))
-      fill.style.width = `${Math.max(0, foe.hp / HEALTH[id]) * 100}%`
+      fill.style.width = `${Math.max(0, foe.hp / full) * 100}%`
       return foe.hp > 0 && far < 1
     })
     m.alpha = 1
@@ -87,8 +93,9 @@ export class Fight {
     const { foe } = this
     if (!foe) return false
     const { m } = foe
-    const x = at.x - m.x, y = at.y - m.y + m.pivot.y
-    const [w, h] = foe.id === 'emi' ? [48, 88] : [38, 58]
+    const x = at.x - m.x, y = at.y - m.y + m.pivot.y * m.scale.y
+    const { size } = foe.mods
+    const [w, h] = (foe.id === 'emi' ? [48, 88] : [38, 58]).map((n) => n * Math.max(0.75, size))
     if (Math.abs(x) < w && y > -h && y < 14) this.throwAt({ x, y: Math.min(-6, y) })
     else void this.slippers.toss(at).then((thrown) => { if (thrown) { missed(this.tally); this.labels.hit('Missed!', at); this.changed() } })
     return true
@@ -99,14 +106,14 @@ export class Fight {
   private throwAt(aim: P) {
     const { foe } = this
     if (!foe) return
-    const head = aim.y < HEAD[foe.id]
+    const head = aim.y < HEAD[foe.id] * foe.mods.size
     void this.slippers.throwAt(foe.m, aim, head ? 'Headshot!' : undefined).then((hit) => { if (hit) this.hurt(foe, head ? 2 : 1) })
   }
   private hurt(foe: Foe, damage: number) {
     if (foe !== this.foe || foe.hp <= 0) return
     foe.hp -= damage
     foe.back += Math.min(0.08, 0.02 * damage)
-    landed(this.tally, damage)
+    landed(this.tally, damage, foe.mods.worth)
     if (foe.hp > 0 && Math.random() < 0.16) this.labels.say(foe.pokes[Math.floor(Math.random() * foe.pokes.length)], () => ({ x: foe.m.x, y: foe.m.y - (foe.id === 'emi' ? 118 : 88) }), 1300)
     this.changed()
   }
