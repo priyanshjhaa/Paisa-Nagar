@@ -5,9 +5,11 @@ import { checkBalances, closeMonth, dreamMonth, expectAccounts, monthFrom, townF
 import { monthLabel, rupees, signed, spoken } from '../engine/format'
 import { citizenValue, expectedBills, monthsOfCover, netWorth, resolveMonth } from '../engine/month'
 import { writePaper } from '../engine/paper'
+import { stars } from '../engine/brawl'
+import { planAmounts, type PlanId } from '../engine/plans'
 import { sampleMonth, sampleTown } from '../engine/sample'
 import { startFromSample, startFromSave, usualHabits } from '../engine/future'
-import { isOurs, load, store } from '../engine/store'
+import { bestNight, isOurs, keepBestNight, load, store } from '../engine/store'
 import type { Allocation, Attack, BillId, Month, MonthResult, Town } from '../engine/types'
 import { alertBox, backupRoom, balanceCheck, ledgerBook, monthForm, townHall } from '../ui/books'
 import { about } from '../ui/about'
@@ -22,7 +24,7 @@ import { Labels } from '../ui/labels'
 import type { TimePanel } from '../ui/timepanel'
 import { Clock, ease, lerp } from './clock'
 import { DreamTown } from './dreamtown'
-import { Carry } from './carry'
+import { Fight } from './fight'
 import { Slippers } from './slippers'
 import { AREAS, Crowd, type Post } from './crowd'
 import { iso, type P } from './iso'
@@ -41,14 +43,19 @@ export class Game {
   clock = new Clock()
   crowd = new Crowd(this.scene.things)
   labels = new Labels((p) => this.scene.toScreen(p))
-  private slippers = new Slippers(this.scene, this.labels, this.clock, () => { if (this.raiding) this.hud.hits(this.slippers.hits) })
-  private carry = new Carry(this.scene, this.labels, this.clock)
+  private slippers = new Slippers(this.scene, this.labels, this.clock)
+  private fight = new Fight(this.scene, this.labels, this.clock, this.slippers, () => this.score())
   private raiding = false
   /** The monster nearest to town, for throwing with the space bar. */
   private foe?: Container
   /** Set while the cannon waits for the player to shoot. */
   private trigger?: (at: P) => void
-  hud = new Hud((s, d) => this.assign(s, d), (s, n) => this.setAmount(s, n), () => this.dayOver?.(true), () => this.toggleSpeed(), () => this.dayOver?.(false), () => this.fillIn(), () => void this.openGuide(false))
+  hud = new Hud((s, d) => this.assign(s, d), (s, n) => this.setAmount(s, n), () => this.dayOver?.(true), () => this.toggleSpeed(), () => this.dayOver?.(false), () => this.fillIn(), () => void this.openGuide(false), {
+    plan: (id) => this.pickPlan(id),
+    clear: () => this.arrange(nobody()),
+    more: () => this.frame(),
+    power: (p) => this.fight.use(p),
+  })
   private card = new PlaceCard((p) => this.placeState(p), (p, d) => this.assign(p === 'cannon' ? 'prepay' : (p as Slot), d))
   private coach?: Coach
   private paused = false
@@ -76,18 +83,21 @@ export class Game {
       this.clock.update(dt)
       this.crowd.update(dt)
       this.scene.update(dt)
-      this.carry.update()
       this.labels.update()
     })
     this.signs()
     this.quips()
-    this.scene.onPlace = (p) => { if (!this.trigger) this.tapPlace(p) }
-    this.handful()
+    this.scene.onPlace = (p) => { if (!this.trigger && !this.raiding) this.tapPlace(p) }
+    // a throw leaves the hand the moment the screen is touched
+    canvas.addEventListener('pointerdown', (e) => { if (!e.button && !this.trigger) this.fight.tap(this.scene.toWorld(e.clientX, e.clientY)) })
     canvas.addEventListener('click', (e) => { if (!this.scene.dragged) this.trigger?.(this.scene.toWorld(e.clientX, e.clientY)) })
     addEventListener('keydown', (e) => {
-      if (e.key !== ' ' || !this.raiding || document.querySelector('dialog, .coach') || (e.target as HTMLElement).closest?.('button, input')) return
+      if ((e.key !== ' ' && !'123'.includes(e.key)) || !this.raiding || document.querySelector('dialog, .coach') || (e.target as HTMLElement).closest?.('button, input')) return
       e.preventDefault()
+      if (e.repeat) return
+      if (e.key !== ' ') return this.fight.use((['wall', 'sip', 'stocks'] as const)[Number(e.key) - 1])
       if (this.trigger) this.trigger({ x: this.foe?.x ?? 0, y: (this.foe?.y ?? 0) - 40 })
+      else if (this.fight.on) this.fight.poke()
       else if (this.foe) void this.slippers.throwAt(this.foe, { x: 0, y: -26 })
     })
     // the backdrop has its own coordinates; the town may have been moved by the camera
@@ -170,7 +180,7 @@ export class Game {
       if (!(await this.plan())) return
       const result = await this.night(async (r) => r)
       sound.play('paper')
-      const next = await newspaper(writePaper(result), this.month.label, false, [], this.slippers.hits)
+      const next = await newspaper(writePaper(result), this.month.label, false, [], this.fought())
       if (taught) {
         this.coach = undefined
         if (next === 'again') continue
@@ -203,42 +213,9 @@ export class Game {
     const won = newBadges(save.history, this.save!.history)
     sound.play('paper')
     if (won.length) setTimeout(() => sound.play('badge'), 900)
-    if (await newspaper(writePaper(result), label, true, won, this.slippers.hits) === 'dream') await dream.play(townFrom(this.save!), dreamMonth(this.save!))
+    if (await newspaper(writePaper(result), label, true, won, this.fought()) === 'dream') await dream.play(townFrom(this.save!), dreamMonth(this.save!))
   }
 
-  /** Dragging a handful of people from one place to another. */
-  private handful() {
-    const slot = (p: Post): Slot | undefined => (p === 'cannon' ? 'prepay' : p in this.sent ? (p as Slot) : undefined)
-    let from: Post | undefined
-    let amount = 0
-    const have = (p: Post) => { const s = slot(p); return p === 'chowk' ? this.town.chowk : s ? this.sent[s] : 0 }
-    this.scene.carrier = {
-      can: (p) => this.planning && (p === 'chowk' || !!slot(p)) && have(p) >= this.unit,
-      start: (p, at) => {
-        from = p
-        amount = Math.min(5, Math.floor(have(p) / this.unit)) * this.unit
-        const all: Post[] = ['chowk', 'sip', 'stocks', 'wall', ...(this.town.loan > 0 ? ['cannon' as const] : [])]
-        this.card.close()
-        this.carry.lift(at, rupees(amount), all.filter((t) => t !== p))
-        sound.play('back')
-      },
-      move: (at) => this.carry.move(at),
-      drop: (at) => {
-        if (at) this.carry.move(at)
-        const to = this.carry.over
-        this.carry.put()
-        if (!at || !from || !this.planning) return
-        if (!to) { sound.play('back'); this.labels.pop('Drop them on a glowing ring', at); return }
-        const a = slot(from), b = slot(to)
-        if (a) this.setAmount(a, this.sent[a] - amount)
-        const before = b ? this.sent[b] : 0
-        if (b) this.setAmount(b, before + amount)
-        this.scene.look(iso(9, 9))
-        const moved = b ? this.sent[b] - before : amount
-        this.labels.pop(`${rupees(moved)} to ${PLACES[to].plain.toLowerCase()}`, at)
-      },
-    }
-  }
   private spot(p: Post) { return this.scene.toScreen(this.scene.middle(p)) }
 
   /** One line from SIP Aunty, if she is teaching. Returns false once the lesson is over. */
@@ -250,13 +227,12 @@ export class Game {
   }
   private async planLesson() {
     const { sent } = this
-    const ready = () => !this.planning || !this.coach || sent.sip > 0
-    void this.clock.wait(0).then(async () => { while (!ready() && sent.wall < this.unit * 3) await this.clock.wait(0.2); if (!ready()) await this.carry.demo('sip', ready) })
-    void (await this.teach('This is your emergency fund, the Wall. It saves you in bad months. Tap the + a few times to make it stronger.', '.row.wall', undefined, () => sent.wall >= this.unit * 3)
-      && (this.scene.look(iso(9, 9)), await this.teach('Strong! Now pick up some people from the Chowk and drag them to SIP Niwas. That buys mutual funds, which can grow over the years.', () => this.spot('chowk'), undefined, () => sent.sip > 0, true))
-      && await this.teach('Stocks can jump or fall quickly. Extra on your loan makes the loan smaller. Try them if you like.', '.row.prepay')
+    const total = () => sent.wall + sent.sip + sent.stocks + sent.prepay
+    let had = 0
+    void (await this.teach('Now put it to work. Pick any plan. One tap, and everybody jumps to their place!', '.plans', undefined, () => total() > 0)
+      && (had = sent.sip, this.scene.look(iso(9, 9)), await this.teach('Look at them go! Want more somewhere? Tap a building. Try SIP Niwas, your mutual funds.', () => this.spot('sip'), undefined, () => sent.sip > had, true))
       && await this.teach('Always look here before you finish. A full green bar means there is enough left for your bills.', '.chowk')
-      && await this.teach('You can also tap any building to see what it is. When you are ready, start the night.', '#night', undefined, () => !this.planning, true))
+      && await this.teach('Every building you feed gives you a stronger power in the fight tonight. Ready?', '#night', undefined, () => !this.planning, true))
   }
 
   /** What an info card shows about a building. */
@@ -270,7 +246,14 @@ export class Game {
   private tapPlace(p: Post) {
     sound.play('tap')
     for (const part of this.scene.parts(p)) void this.clock.tween(0.4, this.scene.shake(part, 2))
-    this.card.open(p, this.spot(p))
+    const s = p === 'cannon' ? 'prepay' : p in this.sent ? (p as Slot) : undefined
+    // In the practice month a tap sends people straight there. A real month is a diary, so a stray tap must not change it.
+    if (!this.planning || this.real || !s || !this.canAdd(s)) return this.card.open(p, this.spot(p))
+    const before = this.sent[s]
+    this.setAmount(s, before + 5 * this.unit)
+    this.scene.look(iso(9, 9))
+    this.hud.picked(null)
+    this.labels.pop(`${signed(this.sent[s] - before)} ${PLACES[p].plain}`, this.scene.middle(p), 'gain')
   }
 
   private async openGuide(tour: boolean) {
@@ -296,14 +279,27 @@ export class Game {
     return art
   }
 
-  /** The shortcut on the plan panel: last month's amounts, or an example in the practice town. */
+  /** The shortcut on the plan panel: the same amounts as last month. */
   private fillIn() {
     const last = this.save?.history.at(-1)?.allocation
-    const round = (n: number) => Math.floor(n / this.unit) * this.unit
-    const spare = Math.max(0, this.town.chowk + this.sent.wall + this.sent.sip + this.sent.stocks + this.sent.prepay - expectedBills(this.month) * 1.15)
-    const want: Allocation = this.real && last ? last : { wall: round(spare * 0.45), sip: round(spare * 0.35), stocks: 0, prepay: round(spare * 0.2) }
-    for (const s of Object.keys(want) as Slot[]) this.setAmount(s, 0)
-    for (const s of Object.keys(want) as Slot[]) this.setAmount(s, want[s])
+    if (last) this.arrange(last)
+  }
+  /** Takes money back first, so there is enough at the Chowk for the rest. */
+  private arrange(want: Allocation) {
+    const slots = Object.keys(want) as Slot[]
+    for (const s of slots) if (want[s] < this.sent[s]) this.setAmount(s, want[s])
+    for (const s of slots) if (want[s] > this.sent[s]) this.setAmount(s, want[s])
+    this.scene.look(iso(9, 9))
+  }
+  private pickPlan(id: PlanId) {
+    const { wall, sip, stocks, prepay } = this.sent
+    this.arrange(planAmounts(id, this.town.chowk + wall + sip + stocks + prepay, this.opening, this.month, this.unit))
+    this.hud.picked(id)
+  }
+  /** Keeps the town in the space the plan panel leaves free. */
+  private frame() {
+    this.scene.dock = this.hud.tall ? 400 : 345
+    this.scene.look(iso(9, 9))
   }
 
   /** Lets one of the locals comment. */
@@ -324,7 +320,7 @@ export class Game {
       under.innerHTML = `<span>${PLACES[post].plain}</span><b></b>`
       this.tags[post] = under.querySelector('b')!
       el.addEventListener('click', () => { if (!this.scene.dragged) this.tapPlace(post) })
-      el.addEventListener('pointerdown', (e) => this.scene.press(e, post))
+      el.addEventListener('pointerdown', (e) => this.scene.press(e))
     }
     const h = () => this.scene.heights
     sign('epf', 'EPF Bhavan', 2.4, 5, () => 36 + h().epf)
@@ -340,7 +336,7 @@ export class Game {
       o.eventMode = 'static'
       o.cursor = 'pointer'
       o.on('pointertap', () => {
-        if (performance.now() < this.quipAt || this.scene.dragged) return
+        if (this.raiding || performance.now() < this.quipAt || this.scene.dragged) return
         this.quipAt = performance.now() + 1300
         const l = lines()
         this.labels.say(l[Math.floor(Math.random() * l.length)], () => ({ x: o.x, y: o.y - up }))
@@ -385,7 +381,6 @@ export class Game {
     this.hud.planning(false)
     this.hud.step(null)
     this.endRaid()
-    this.carry.put()
     this.card.close()
     this.scene.setNight(0)
     this.scene.setTrain(30)
@@ -450,6 +445,11 @@ export class Game {
     if (diff) {
       sound.play(diff > 0 ? 'send' : 'back')
       this.scene.look(SPOT[s])
+      // the building feels them land
+      if (diff > 0) void this.clock.wait(0.75).then(() => {
+        sound.play('coins')
+        for (const part of this.scene.parts(POST[s])) void this.clock.tween(0.4, this.scene.shake(part, 2))
+      })
     }
     if (walk > 0) this.crowd.move('chowk', POST[s], walk)
     else if (walk < 0) this.crowd.move(POST[s], 'chowk', -walk)
@@ -466,7 +466,7 @@ export class Game {
       citizen: this.unit,
       canAdd: this.canAdd,
       real: this.real,
-      help: !this.real ? 'Show an example' : this.save?.history.length ? 'Same as last month' : undefined,
+      help: this.real && this.save?.history.length ? 'Same as last month' : undefined,
       notes: {
         wall: `${rupees(this.town.wall)}, ${monthsOfCover(this.town.wall, this.month).toFixed(1)} months of bills`,
         sip: `${rupees(this.town.sip)} now`,
@@ -478,13 +478,13 @@ export class Game {
 
   private async plan() {
     this.hud.step(1)
-    this.hud.phase(this.real ? 'Fill in where your money went' : 'Send money to work, but keep enough for bills')
+    this.hud.phase(this.real ? 'Fill in where your money went' : 'Pick a plan, or tap a building to send money there')
     this.clock.speed = 1
     this.hud.speed(false, false)
     this.planning = true
     this.hud.planning(true)
-    this.scene.dock = 385
-    this.scene.look(iso(9, 9))
+    this.hud.choosing(!this.real)
+    this.frame()
     this.renderPlan()
     if (this.scene.canRoam && !this.hinted && !this.coach) {
       this.hinted = true
@@ -503,7 +503,6 @@ export class Game {
     this.card.close()
     this.dayOver = undefined
     this.planning = false
-    this.carry.put()
     this.scene.dock = 70
     this.hud.planning(false)
     return played
@@ -520,7 +519,7 @@ export class Game {
     const head = () => (m.destroyed ? last : (last = { x: m.x, y: m.y - up }))
     this.foe = m
     m.on('pointertap', (e) => {
-      if (this.trigger || this.scene.dragged) return
+      if (this.trigger || this.fight.on || this.scene.dragged) return
       const p = m.toLocal(e.global)
       void this.slippers.throwAt(m, { x: Math.max(-26, Math.min(26, p.x)), y: Math.max(-70, Math.min(-6, p.y)) })
       if (performance.now() < this.quipAt || this.scene.dragged) return
@@ -539,7 +538,7 @@ export class Game {
       })
       at0 = to
     }
-    return { m, head, walk }
+    return { m, head, walk, stand: (p: P) => { at0 = p } }
   }
 
   /** Coins fly from where citizens stood into the monster. */
@@ -571,7 +570,7 @@ export class Game {
     this.scene.look(iso(14, 9.5))
     await this.clock.tween(1.6, (k) => this.scene.setNight(ease(k)))
 
-    await this.teach('Here come your bills! They take from your bank first. If that runs out they smash the Wall, and after that it goes on your credit card. Tap the monsters to throw chappals at them. The bills still get paid, but it feels wonderful.')
+    await this.teach('Here come your bills! Tap each monster to throw chappals and knock it out before it reaches the Chowk. Aim for the head! Win or lose, a bill takes only its exact amount: from your bank first, then the Wall, then your credit card.')
 
     const emi = books.attacks.find((a) => a.bill.id === 'emi')
     const boss = emi && this.monster('emi', { x: 21.5, y: 15.4 })
@@ -579,9 +578,10 @@ export class Game {
     const showLoan = () => {
       if (bar) bar.innerHTML = `EMI-zilla <b>${rupees(this.town.loan)}</b><i style="width:${(this.town.loan / opening.loan) * 100}%"></i>`
     }
-    this.slippers.hits = 0
-    this.raiding = true
-    this.hud.hits(0)
+    this.fight.begin({ ...this.town }, this.sent)
+    this.raiding = this.scene.still = true
+    this.scene.dock = 150
+    this.score()
     showLoan()
     if (boss) {
       this.scene.look(iso(16, 13))
@@ -590,17 +590,21 @@ export class Game {
       if (this.sent.prepay > 0) await this.fire(boss.m, showLoan)
     }
 
+    if (bar) bar.hidden = true // until its turn, so it does not crowd the others
     for (const a of books.attacks) if (a !== emi) {
       const lines = this.real && a.bill.id === 'wedding' ? SURPRISE : LINES[a.bill.id]
       const m = this.monster(a.bill.id, { x: 21.5, y: 9 }, lines.poke)
-      this.hud.phase(a.bill.expected ? `${a.bill.name} wants ${rupees(a.paid)}.` : `${a.bill.name}! The scouts missed this one.`)
+      this.hud.phase(a.bill.expected ? `${a.bill.name} wants ${rupees(a.paid)}. Tap to stop it!` : `${a.bill.name}! Nobody saw this one coming. Tap!`)
       const { m: body } = m
-      this.scene.look(() => (body.destroyed ? iso(14, 9.5) : { x: body.x, y: body.y }))
+      // a still camera, so you can see it coming
+      this.scene.look(iso(16.4, 9))
       sound.play('stomp')
       this.labels.say(lines.arrive, m.head, 1700 / this.clock.speed + 400)
-      await m.walk({ x: 12.4, y: 9 }, 2)
+      const beaten = await this.fight.meet(a.bill.id, body, lines.poke, { x: 21.5, y: 9 }, { x: 12.4, y: 9 })
+      this.after(a, m, beaten)
+      await m.walk({ x: 12.4, y: 9 }, beaten ? 0.8 : 0.1)
       await this.raid(a, m)
-      this.labels.say(lines.leave, m.head, 1300 / this.clock.speed + 400)
+      this.labels.say(beaten ? 'I need an ice pack.' : lines.leave, m.head, 1300 / this.clock.speed + 400)
       await m.walk({ x: 21.5, y: 9 }, 1.4)
       m.m.destroy({ children: true })
     }
@@ -609,20 +613,24 @@ export class Game {
       const over = () => ({ x: boss.head().x, y: boss.head().y - 24 })
       this.foe = boss.m
       this.hud.phase('Here comes the big one.')
-      this.scene.look(() => (boss.m.destroyed ? iso(14, 9.5) : { x: boss.m.x, y: boss.m.y - 20 }))
+      bar.hidden = false
+      this.scene.look(iso(15.6, 9, 20))
       sound.play('roar')
       this.labels.say(LINES.emi.arrive, over, 2000)
       await boss.walk({ x: 18.6, y: 9 }, 0.8)
-      await boss.walk({ x: 12.8, y: 9 }, 1.8)
+      this.hud.phase(`EMI-zilla wants ${rupees(emi.paid)}. Aim for the head!`)
+      const beaten = await this.fight.meet('emi', boss.m, LINES.emi.poke, { x: 18.6, y: 9 }, { x: 12.8, y: 9 })
+      this.after(emi, boss, beaten)
+      await boss.walk({ x: 12.8, y: 9 }, beaten ? 0.9 : 0.1)
       await this.raid(emi, boss)
       this.town.loan = books.closing.loan
       showLoan()
       this.redraw()
       this.labels.pop(`Loan ${signed(-books.loanPrincipal)}`, over(), books.loanPrincipal < 0 ? 'loss' : 'gain')
       await this.clock.wait(1)
-      const beaten = books.closing.loan === 0
-      this.labels.say(beaten ? 'It is over? But... we had something.' : LINES.emi.leave, over, 1700)
-      if (beaten) { this.hud.phase('EMI-zilla is defeated!'); sound.play('win') }
+      const paidOff = books.closing.loan === 0
+      this.labels.say(paidOff ? 'It is over? But... we had something.' : LINES.emi.leave, over, 1700)
+      if (paidOff) { this.hud.phase('EMI-zilla is defeated!'); sound.play('win') }
       await boss.walk({ x: 21.5, y: 9 }, 2.1)
       this.labels.unpin(bar)
       boss.m.destroy({ children: true })
@@ -654,11 +662,26 @@ export class Game {
     return result
   }
 
+  /** What the monster has to say for itself once the fight is over. */
+  private after(a: Attack, m: ReturnType<Game['monster']>, beaten: boolean) {
+    m.stand(this.fight.at)
+    this.hud.phase(beaten ? `Beaten! It takes only the bill, ${rupees(a.paid)}, and goes.` : `It got through and takes the bill, ${rupees(a.paid)}.`)
+    this.labels.say(beaten ? 'Okay, okay! Just the bill!' : 'Ha! Too slow, Mayor!', m.head, 1500)
+  }
+  private score() { if (this.raiding) this.hud.fight(this.fight.tally, this.fight.left, this.fight.on) }
+  /** How the night went, for the newspaper. Remembers the best night on this device. */
+  private fought() {
+    const { tally } = this.fight
+    const best = bestNight()
+    if (tally.laddoos > best) keepBestNight(tally.laddoos)
+    return { ...tally, stars: stars(tally), record: tally.laddoos > best && best > 0, top: Math.max(best, tally.laddoos) }
+  }
   private endRaid() {
-    this.raiding = false
+    this.raiding = this.scene.still = false
+    this.scene.dock = 70
     this.trigger = undefined
     this.foe = undefined
-    this.hud.hits(null)
+    this.hud.fight(null)
   }
 
   /** Waits for a tap, but not for ever: the cannon fires itself if the player is busy watching. */

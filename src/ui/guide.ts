@@ -13,10 +13,12 @@ const pages = (art: Art, tour: boolean): [string, string][] => [
     <p class="lead">Your town is your money. Each little person is a bit of it. You play one month at a time, in four steps.</p>
     <ol class="how">
       <li><b>Payday</b><p>A train brings your salary to the Chowk, your bank account.</p></li>
-      <li><b>Plan</b><p>Send money to work: savings, investments or your loan. Drag people from the Chowk onto a building, or tap <b>+</b> in the list. Drag them back if you change your mind.</p></li>
-      <li><b>Night</b><p>Bills come as monsters. They take from your bank first, then your emergency fund, then your credit card. Tap them to throw chappals, and tap to fire the Cannon if you loaded it. This is only for fun: it never changes a bill.</p></li>
+      <li><b>Plan</b><p>Send money to work: savings, investments or your loan. In a practice month, pick a plan with one tap, or tap a building to send more. In a real month, enter what you truly did.</p></li>
+      <li><b>Night</b><p>Bills come as monsters. They take from your bank first, then your emergency fund, then your credit card. Tap each one to throw chappals and knock it out before it reaches the Chowk. If you paid extra on your loan, tap to fire the Cannon too.</p></li>
       <li><b>Morning</b><p>The newspaper shows where every rupee went.</p></li>
     </ol>
+    <p><b>Fighting well:</b> the head counts double, hits in a row are worth more, and a miss starts the count again. The Wall gives you Brick rain, SIP Niwas a Chappal storm and Bull Towers a Bull run, which can be huge or useless. Money in the building gives one use, and sending more that month gives two.</p>
+    <p>Laddoos and stars are only points. Beaten or not, a bill takes exactly what it costs.</p>
     <p><b>How to do well:</b> leave enough at the Chowk for the bills, build a thick Wall for surprises, and put the rest to work.</p>
     ${tour ? '<button class="go" value="tour">Show me with a practice month</button>' : ''}`],
   ['Buildings', `<p class="lead">Every building is a kind of money. The bigger it is, the more it holds. Tap any of them in the town.</p>

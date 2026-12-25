@@ -4,6 +4,7 @@ type Task = { t: number; dur: number; fn: (k: number) => void; done: () => void 
 export class Clock {
   speed = 1
   private tasks: Task[] = []
+  private runs: { fn: (dt: number) => boolean; done: () => void }[] = []
 
   update(dt: number) {
     const now = this.tasks
@@ -17,6 +18,13 @@ export class Clock {
       else keep.push(k)
     }
     this.tasks = keep.concat(this.tasks)
+    const going = this.runs
+    this.runs = []
+    this.runs = going.filter((r) => r.fn(dt) || r.done()).concat(this.runs)
+  }
+  /** Calls fn every frame until it returns false, for things that have no fixed length. */
+  run(fn: (dt: number) => boolean) {
+    return new Promise<void>((done) => this.runs.push({ fn, done }))
   }
   tween(dur: number, fn: (k: number) => void) {
     return new Promise<void>((done) => this.tasks.push({ t: 0, dur, fn, done }))

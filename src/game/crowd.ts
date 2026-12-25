@@ -16,17 +16,38 @@ export const AREAS: Record<Post, Area> = {
 }
 export const inArea = (a: Area): P => ({ x: a.x0 + Math.random() * (a.x1 - a.x0), y: a.y0 + Math.random() * (a.y1 - a.y0) })
 
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+
 class Citizen {
   sprite: Sprite
   path: P[] = []
   rest = Math.random() * 5
   step = Math.random()
+  private jump?: { from: P; to: P; t: number }
   look = people[Math.floor(Math.random() * people.length)]
   constructor(public at: P, public post: Post) {
     this.sprite = new Sprite(this.look[0])
     this.sprite.anchor.set(0.5, 1)
   }
+  /** Jumps through the air to a spot, after a short wait. */
+  leap(to: P, wait: number) {
+    this.path = []
+    this.jump = { from: this.at, to, t: -wait }
+  }
+  private fly(dt: number) {
+    const j = this.jump!
+    j.t = Math.min(1, j.t + dt / 0.75)
+    const k = Math.max(0, j.t)
+    this.at = { x: j.from.x + (j.to.x - j.from.x) * k, y: j.from.y + (j.to.y - j.from.y) * k }
+    const p = iso(this.at.x, this.at.y, Math.sin(k * Math.PI) * 70)
+    this.sprite.position.set(p.x, p.y)
+    this.sprite.rotation = k > 0 && k < 1 ? k * Math.PI * 2 * (j.to.x > j.from.x ? 1 : -1) : 0
+    this.sprite.texture = this.look[k > 0 && k < 1 ? 1 : 0]
+    this.sprite.zIndex = k > 0 && k < 1 ? 60 : this.at.x + this.at.y
+    if (j.t >= 1) this.jump = undefined
+  }
   update(dt: number) {
+    if (this.jump) return this.fly(dt)
     const to = this.path[0]
     if (!to) {
       this.sprite.texture = this.look[0]
@@ -67,10 +88,12 @@ export class Crowd {
     }
   }
   move(from: Post, to: Post, n: number) {
-    for (const c of this.list.filter((c) => c.post === from).slice(-n)) {
+    const some = this.list.filter((c) => c.post === from).slice(-n)
+    some.forEach((c, i) => {
       c.post = to
-      c.path = [{ x: 9, y: 9.5 }, inArea(AREAS[to])]
-    }
+      if (calm.matches) c.path = [{ x: 9, y: 9.5 }, inArea(AREAS[to])]
+      else c.leap(inArea(AREAS[to]), Math.min(0.9, i * 0.07))
+    })
   }
   /** Removes up to n citizens and returns where they were standing. */
   remove(post: Post, n: number): P[] {

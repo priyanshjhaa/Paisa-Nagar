@@ -1,3 +1,4 @@
+import type { Tally } from '../engine/brawl'
 import { townFrom, type Save } from '../engine/books'
 import { monthKey, monthLabel, rupees, signed } from '../engine/format'
 import { netWorth } from '../engine/month'
@@ -50,12 +51,15 @@ export const menu = (s: Save | null) => {
     <small>${backupNote()}. <button class="link fine" value="about">Privacy and disclaimer</button></small>`, labelled)
 }
 
-export const newspaper = (p: Paper, month: string, real: boolean, won: Badge[] = [], hits = 0) => open<'again' | 'dream' | 'menu'>('paper', `
+/** How the fight went. Laddoos are only points. */
+type Night = Tally & { stars: number; record: boolean; top: number }
+export const newspaper = (p: Paper, month: string, real: boolean, won: Badge[] = [], night?: Night) => open<'again' | 'dream' | 'menu'>('paper', `
   <header><span>${month} edition</span><h1>The Paisa Times</h1><span>Price: one chai</span></header>
   <h2>${esc(p.headline)}</h2>
   <p class="deck">${esc(p.deck)}</p>
+  ${night?.met ? `<div class="fought"><span class="stars" role="img" aria-label="${night.stars} of 3 stars">${'★'.repeat(night.stars)}<i>${'★'.repeat(3 - night.stars)}</i></span><p><b>${night.record ? 'New best night! ' : ''}${night.laddoos} laddoos</b>${night.beaten} of ${night.met} monsters knocked out, best run ${night.best} hits.${night.record ? '' : night.top === night.laddoos ? ' That is the score to beat.' : ` Your best night: ${night.top}.`} Every bill was still paid in full.</p></div>` : ''}
   ${won.length ? `<ul class="won">${won.map((b) => `<li>${medal(b)}<span><b>${LEVELS[b.level]} badge: ${b.name}</b>${b.level < 3 ? `Next level: ${b.goal}` : 'Highest level'}</span></li>`).join('')}</ul>` : ''}
-  <div class="cols">${p.stories.map((s) => `<article><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p></article>`).join('')}${hits ? `<article><h3>${hits} Chappal${hits > 1 ? 's' : ''} Thrown Overnight</h3><p>Monsters report bruised feelings. The bills did not change by a single rupee, but the Mayor is said to feel much better.</p></article>` : ''}</div>
+  <div class="cols">${p.stories.map((s) => `<article><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p></article>`).join('')}</div>
   ${ledger('The month in exact rupees', 'Net worth at the start', 'Net worth now', p)}
   <div class="choices">${real ? '<button class="go" value="menu">Done</button>' : '<button class="go" value="menu">Main menu</button><button class="alt" value="again">Play this month again</button>'}
   <button class="alt" value="dream">Dream about next year</button></div>`)

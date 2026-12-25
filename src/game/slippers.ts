@@ -13,16 +13,15 @@ const WORDS = ['Bonk!', 'Thwack!', 'Phataak!', 'Dhishoom!', 'Chatak!']
  * Monsters only wobble on the spot, so the raid keeps its own time.
  */
 export class Slippers {
-  hits = 0
   private inAir = 0
   private streak = 0
   private last = 0
   private taken = new WeakMap<Container, number>()
-  constructor(private scene: Scene, private labels: Labels, private clock: Clock, private onHit: () => void) {}
+  constructor(private scene: Scene, private labels: Labels, private clock: Clock) {}
 
   /** Throws one from SIP Aunty's hand. `aim` is measured from the monster's feet. */
-  async throwAt(m: Container, aim: P) {
-    if (this.inAir > 7 || m.destroyed) return
+  async throwAt(m: Container, aim: P, cry?: string) {
+    if (this.inAir > 7 || m.destroyed) return false
     this.inAir++
     sound.play('throw')
     const s = new Sprite(chappal)
@@ -32,26 +31,47 @@ export class Slippers {
     const { aunty } = this.scene
     const from = { x: aunty.x, y: aunty.y - 26 }
     let to = { x: m.x + aim.x, y: m.y + aim.y }
-    await this.clock.tween(0.34, (k) => {
-      if (!m.destroyed) to = { x: m.x + aim.x, y: m.y + aim.y }
+    await this.clock.tween(0.28, (k) => {
+      if (!m.destroyed) to = { x: m.x + aim.x, y: m.y + aim.y - m.pivot.y }
       s.position.set(lerp(from.x, to.x, k), lerp(from.y, to.y, k) - Math.sin(k * Math.PI) * 46)
       s.rotation = k * 14
     })
     s.destroy()
     this.inAir--
-    if (!m.destroyed) this.land(m, to)
+    if (m.destroyed) return false
+    this.land(m, to, cry)
+    return true
+  }
+  /** One that hits nothing but the ground. */
+  async toss(at: P) {
+    if (this.inAir > 7) return false
+    this.inAir++
+    sound.play('throw')
+    const s = new Sprite(chappal)
+    s.anchor.set(0.5)
+    s.scale.set(2)
+    this.scene.root.addChild(s)
+    const { aunty } = this.scene
+    await this.clock.tween(0.28, (k) => {
+      s.position.set(lerp(aunty.x, at.x, k), lerp(aunty.y - 26, at.y, k) - Math.sin(k * Math.PI) * 46)
+      s.rotation = k * 14
+    })
+    s.destroy()
+    this.inAir--
+    return true
   }
 
-  private land(m: Container, at: P) {
+  private land(m: Container, at: P, cry?: string) {
     const now = performance.now()
     this.streak = now - this.last < 1100 ? this.streak + 1 : 1
     this.last = now
-    this.hits++
-    this.onHit()
     sound.play('bonk')
-    const word = WORDS[Math.floor(Math.random() * WORDS.length)]
+    const word = cry ?? WORDS[Math.floor(Math.random() * WORDS.length)]
     this.labels.hit(this.streak > 2 ? `${word} x${this.streak}` : word, { x: at.x, y: at.y - 10 })
     this.burst(at)
+    this.wobble(m)
+  }
+  wobble(m: Container) {
     const body = m.children[0]
     const n = (this.taken.get(m) ?? 0) + 1
     this.taken.set(m, n)

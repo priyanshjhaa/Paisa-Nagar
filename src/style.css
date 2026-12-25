@@ -211,10 +211,17 @@ body.month #phase { display: none; }
 
 /* Playing with your hands */
 .sign { touch-action: none; } body.night .sign { pointer-events: none; opacity: .75; }
-.carry { z-index: 5; background: var(--gold); border: 2px solid var(--ink); border-radius: 12px; font-weight: 800; font-size: 17px; padding: 3px 11px 0; box-shadow: 0 3px 0 rgb(75 51 38 / .7); }
 .hit { z-index: 4; font-weight: 800; font-size: 21px; color: #fff3cf; -webkit-text-stroke: 5px var(--ink); paint-order: stroke fill; } .hit span { display: block; animation: hit .65s ease-out forwards; }
 @keyframes hit { 0% { transform: scale(.4) rotate(-8deg) } 25% { transform: scale(1.25) rotate(4deg) } 70% { transform: scale(1); opacity: 1 } 100% { transform: translateY(-16px); opacity: 0 } }
-.hits { position: fixed; left: 16px; bottom: 16px; background: var(--white); border: var(--line); border-radius: 14px; box-shadow: 0 4px 0 var(--ink); padding: 6px 16px 4px; } .hits b, .hits span { display: block; line-height: 1.25; } .hits span { font-size: 13px; color: #735841; }
+.hits { position: fixed; left: 16px; bottom: 16px; width: 400px; background: var(--white); border: var(--line); border-radius: 18px; box-shadow: var(--drop); padding: 8px 12px 12px; touch-action: manipulation; }
+.tally { display: flex; justify-content: space-between; align-items: baseline; min-height: 28px; } .tally b { font-size: 19px; font-variant-numeric: tabular-nums; } .tally em { font-style: normal; font-weight: 700; color: #9a4a1e; font-size: 15px; }
+.powers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .powers button { background: var(--gold); border: 2px solid var(--ink); border-radius: 13px; box-shadow: 0 3px 0 var(--ink); padding: 6px 4px 3px; min-height: 48px; } .powers b, .powers span { display: block; line-height: 1.15; } .powers b { font-size: 14px; } .powers span { font-size: 12px; }
+.powers button:disabled { background: #efe0c4; color: #735841; border-color: #c9ae88; box-shadow: none; cursor: default; }
+.foe { width: 76px; height: 11px; border: 2px solid var(--ink); border-radius: 6px; background: #6b4a35; overflow: hidden; } .foe i { display: block; height: 100%; width: 100%; background: #e2583a; transition: width .12s; }
+.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 4px; } .plans .alt { margin: 0; padding: 8px 6px 5px; line-height: 1.15; font-weight: 500; } .plans b { display: block; font-size: 17px; } .plans span { font-size: 12px; } .plans [aria-pressed=true] { background: var(--gold); }
+.plans i { display: flex; height: 9px; margin: 3px 4px 4px; border: 2px solid var(--ink); border-radius: 5px; overflow: hidden; } .plans u { min-width: 0; } .plans .wall { background: #c58a5c; } .plans .sip { background: #c0523a; } .plans .stocks { background: #4f86b8; } .plans .prepay { background: #4f7a3a; }
+.tweakline { display: flex; justify-content: center; gap: 12px; }
+.fought { display: flex; align-items: center; gap: 14px; background: #fff3d2; border: 2px solid var(--ink); border-radius: 12px; padding: 8px 14px 6px; margin: 12px 0; font-family: 'Baloo 2', sans-serif; font-size: 14px; } .fought b { display: block; font-size: 18px; line-height: 1.2; } .stars { flex: none; font-size: 30px; line-height: 1; color: #d9861a; } .stars i { font-style: normal; color: #d8c39c; }
 
 /* Guide */
 .guide { background: var(--white); border: 4px solid var(--ink); border-radius: 22px; padding: 0; width: min(760px, calc(100vw - 16px)); height: min(640px, calc(100dvh - 24px)); }
@@ -246,7 +253,9 @@ body.month #phase { display: none; }
   .tracker ol { gap: 4px; } .tracker li { flex: 1; height: 7px; padding: 0; font-size: 0; border-radius: 4px; } .tracker p { min-width: 0; font-size: 13px; line-height: 1.15; margin-top: 4px; min-height: 30px; } body.month .board { display: none; }
   .place { left: 8px; right: 8px; top: 114px; width: auto; padding: 9px 14px; } body.future .place { top: 190px; } .place .amount { font-size: 21px; }
   .coach { padding: 11px 12px 7px; gap: 10px; } .coach img { width: 54px; } .coach p { font-size: 16px; }
-  .hits { left: 8px; bottom: 10px; max-width: calc(100vw - 170px); padding: 5px 11px 3px; } .hits b { font-size: 15px; } .hits span { font-size: 12px; }
+  .hits { left: 8px; right: 8px; width: auto; bottom: 56px; padding: 5px 10px 10px; border-radius: 14px; } .tally b { font-size: 16px; } .tally em { font-size: 13px; }
+  /* no room for both, so the amounts take the place of the plans */
+  .posts:has(.rows:not([hidden])) .plans { display: none; } .plans { margin-top: 0; } .tweakline .link { padding: 6px 8px 2px; font-size: 14px; } .fought { gap: 10px; padding: 7px 10px 5px; } .stars { font-size: 24px; }
   .guide h2 { padding: 12px 16px 4px; } .tabs { padding: 4px 12px 10px; } #page { padding: 14px 16px 18px; } .things { grid-template-columns: 1fr; }
   .helper { top: 8px; right: 8px; } .intro { padding: 14px 16px; } .intro h1 { font-size: 48px; } .intro .sub { font-size: 17px; }
   .cabinet { padding: 14px 14px 0; } .cabinet ul { grid-template-columns: 1fr; gap: 10px; }
@@ -279,6 +288,7 @@ body.month #phase { display: none; }
   .posts { bottom: 154px; } .row { padding: 1px 0; grid-template-columns: minmax(0, 1fr) 34px 62px 34px; } .row button { height: 32px; } .row input { height: 30px; } .row .who { font-size: 14px; } .row .who span { font-size: 11px; margin-left: 4px; } .row small { font-size: 11px; }
   .chowk > b { font-size: 21px; } .chowk p { font-size: 12px; min-height: 30px; line-height: 1.2; } .meter { height: 8px; margin: 2px 0 4px; } .chowk .go { padding: 5px; margin: 2px 0 4px; font-size: 16px; }
   body.planning .worth { right: 356px; } .place { right: auto; width: 300px; top: 112px; } body.future .place { top: 112px; }
+  .hits { right: auto; width: 330px; bottom: 8px; } .plans .alt { padding: 4px 4px 2px; }
   .dreambar { right: auto; width: 290px; bottom: 8px; padding: 6px 11px; } .dreambar dl { margin: 4px 0 2px; } .dreambar dl div { font-size: 12px; } .dreambar ol { font-size: 11px; }
   .reading { left: auto; width: 270px; } .tweaks { right: auto; width: 330px; bottom: 108px; max-height: calc(100dvh - 116px); }
 }
