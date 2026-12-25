@@ -17,35 +17,33 @@ const ledger = (caption: string, first: string, last: string, v: { opening: numb
     <tr class="total"><th scope="row">${last}</th><td>${rupees(v.closing)}</td></tr>
   </table>`
 
+const tile = (value: Go, title: string, note: string, cls = 'alt') => `<button class="${cls} tile" value="${value}"><b>${title}</b><span>${note}</span></button>`
 const audio = '<div class="audio"><button class="link" data-audio="music"></button><button class="link" data-audio="effects"></button></div>'
 const labelled = { init: (d: HTMLDialogElement) => sound.label(d) }
 
-export type Go = 'real' | 'sample' | 'dream' | 'time' | 'hall' | 'ledger' | 'badges' | 'backup'
+export type Go = 'real' | 'sample' | 'dream' | 'time' | 'hall' | 'ledger' | 'badges' | 'backup' | 'guide' | 'tour'
 
 /** The front gate. What it offers depends on whether you have a town yet. */
 export const menu = (s: Save | null) => {
   const top = '<h1 lang="hi">पैसा नगर</h1>'
   if (!s) return open<Go>('intro', `${top}
-    <p class="sub">You are the mayor. Your money lives here.</p>
-    <ol>
-      <li><b>Day</b> The salary train arrives. Send your money to work.</li>
-      <li><b>Night</b> Your bills attack. They eat from the Chowk first, then smash the Wall.</li>
-      <li><b>Morning</b> The Paisa Times prints everything.</li>
-    </ol>
-    <button class="go" value="hall">Set up my town</button>
-    <button class="alt" value="sample">Try it with made-up numbers</button>
-    <div class="two"><button class="alt" value="dream">Dream Town</button><button class="alt" value="time">Time travel</button></div>
+    <p class="sub">Grow your money. Guard it from your bills.</p>
+    ${tile('tour', 'Show me how to play', 'A practice month with SIP Aunty, about 2 minutes', 'go')}
+    ${tile('hall', 'Use my own money', 'Four short questions, then play your real months')}
+    <div class="two">${tile('dream', 'Dream Town', 'A wild year in a minute')}${tile('time', 'Time travel', 'See 30 years ahead')}</div>
+    <button class="link" value="guide">Read the guide</button>
     <button class="link" value="backup">Restore a backup</button>
     ${audio}
     <small>Your numbers never leave this browser.</small>`, labelled)
   const early = s.nextMonth > monthKey(new Date())
   return open<Go>('intro', `${top}
     <p class="sub">Net worth ${rupees(netWorth(townFrom(s)))}</p>
-    ${early ? `<p>You are all caught up. ${monthLabel(s.nextMonth)} can be played once it begins.</p>` : `<button class="go" value="real">Play ${monthLabel(s.nextMonth)}</button>`}
-    <div class="two"><button class="alt" value="dream">Dream Town</button><button class="alt" value="time">Time travel</button></div>
-    <div class="two"><button class="alt" value="ledger">Ledger</button><button class="alt" value="badges">Badges</button><button class="alt" value="hall">Town Hall</button></div>
+    ${early ? `<p>You are all caught up. ${monthLabel(s.nextMonth)} can be played once it begins.</p>` : `${tile('real', `Play ${monthLabel(s.nextMonth)}`, 'Bring in the salary, send it out, meet the bills', 'go')}`}
+    <div class="two">${tile('dream', 'Dream Town', 'A wild year in a minute')}${tile('time', 'Time travel', 'See 30 years ahead')}</div>
+    <div class="two">${tile('ledger', 'Ledger', 'Your past months')}${tile('badges', 'Badges', 'Your good habits')}</div>
+    <div class="two">${tile('hall', 'Town Hall', 'Edit your details')}${tile('guide', 'Guide', 'How it all works')}</div>
     <button class="link" value="backup">Backup and restore</button>
-    <button class="link" value="sample">Demo town</button>
+    <button class="link" value="tour">Practice month</button>
     ${audio}
     <small>${backupNote()}</small>`, labelled)
 }
@@ -59,6 +57,12 @@ export const newspaper = (p: Paper, month: string, real: boolean, won: Badge[] =
   ${ledger('The month in exact rupees', 'Net worth at the start', 'Net worth now', p)}
   <div class="choices">${real ? '<button class="go" value="menu">Done</button>' : '<button class="go" value="menu">Main menu</button><button class="alt" value="again">Play this month again</button>'}
   <button class="alt" value="dream">Dream about next year</button></div>`)
+
+/** The end of the practice month. */
+export const learned = (hasTown: boolean) => open<'hall' | 'menu' | 'again'>('ask', `
+  <h2>You know how to play!</h2>
+  <p>That was a whole month: payday, plan, night, morning. ${hasTown ? 'Your own town works exactly the same way.' : 'With your own numbers it works the same way, one real month at a time.'}</p>
+  <div class="choices">${hasTown ? '' : '<button class="go" value="hall">Use my own money</button>'}<button class="${hasTown ? 'go' : 'alt'}" value="menu">Main menu</button><button class="alt" value="again">Practise again</button></div>`)
 
 export async function dreamSetup(previous: Setup) {
   const setup = { ...previous }

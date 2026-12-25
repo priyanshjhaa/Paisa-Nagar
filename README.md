@@ -16,6 +16,8 @@ Your numbers stay in your browser's local storage. Nothing is sent anywhere. Cle
 
 **Phase 6, Cozy look:** warm colours, chunky doodle outlines and a living background of floating islands, kites, lanterns and jetpack troopers having a coin fight. Tap one.
 
+**Phase 7, Easy to use:** a coached practice month, a guide book (the ? button), a four-step tracker, buildings you can tap to learn about or send money to, and setup as four short questions.
+
 ```bash
 npm install
 npm run dev     # http://localhost:5183

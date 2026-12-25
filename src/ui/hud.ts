@@ -4,10 +4,10 @@ import { parseRupees, plain, rupees } from '../engine/format'
 
 export type Slot = keyof Allocation
 const ROWS: { slot: Slot; name: string; what: string }[] = [
-  { slot: 'wall', name: 'The Wall', what: 'Emergency fund' },
-  { slot: 'sip', name: 'SIP Niwas', what: 'Mutual funds' },
-  { slot: 'stocks', name: 'Bull Towers', what: 'Stocks' },
-  { slot: 'prepay', name: 'The Cannon', what: 'Prepay loan' },
+  { slot: 'wall', name: 'Emergency fund', what: 'The Wall' },
+  { slot: 'sip', name: 'Mutual funds', what: 'SIP Niwas' },
+  { slot: 'stocks', name: 'Stocks', what: 'Bull Towers' },
+  { slot: 'prepay', name: 'Extra on loan', what: 'The Cannon' },
 ]
 
 export interface HudState {
@@ -19,14 +19,18 @@ export interface HudState {
   canAdd: (s: Slot) => boolean
   /** true when the amounts are what the player really did */
   real: boolean
+  /** What the shortcut button offers, if anything. */
+  help?: string
 }
+export const STEPS = ['Payday', 'Plan', 'Night', 'Morning']
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
 
 export class Hud {
-  constructor(onChange: (s: Slot, dir: 1 | -1) => void, onSet: (s: Slot, amount: number | null) => void, onNight: () => void, onSpeed: () => void, onLeave: () => void) {
+  constructor(onChange: (s: Slot, dir: 1 | -1) => void, onSet: (s: Slot, amount: number | null) => void, onNight: () => void, onSpeed: () => void, onLeave: () => void, onHelp: () => void, onGuide: () => void) {
     $('#ui').innerHTML = `
       <header class="board"><b lang="hi">पैसा नगर</b><span>Paisa Nagar</span></header>
+      <section class="tracker" hidden><ol>${STEPS.map((s) => `<li>${s}</li>`).join('')}</ol><p id="tell" role="status"></p></section>
       <div class="worth"><span>Net worth</span><b id="worth"></b><small id="phase" role="status"></small></div>
       <section class="posts" aria-label="Send citizens to work" hidden>
         <h2 id="ask"></h2>
@@ -39,12 +43,14 @@ export class Hud {
         <p id="scale"></p>
       </section>
       <section class="chowk" aria-label="The Chowk" hidden>
-        <span>Staying at the Chowk</span><b id="chowk"></b>
+        <button id="help" class="helper" hidden></button>
+        <span>Left in your bank</span><b id="chowk"></b>
         <div class="meter"><i id="meter"></i></div>
         <p id="hint"></p>
-        <button id="night" class="go">Let night fall</button>
+        <button id="night" class="go">Start the night</button>
       </section>
       <button class="speaker" data-audio="all" aria-label="Sound" title="Sound on or off"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M1 6h3l4-4v12l-4-4H1z"/><path class="waves" fill="none" stroke="currentColor" stroke-width="1.6" d="M10.5 5.5q2 2.5 0 5M12.5 3.5q3.5 4.5 0 9"/><path class="off" stroke="currentColor" stroke-width="1.8" d="M10.5 5.5l4.5 5M15 5.5l-4.5 5"/></svg></button>
+      <button id="guide" class="speaker book" aria-label="Guide" title="Guide">?</button>
       <button id="menu" class="speed left" hidden>Leave this month</button>
       <button id="speed" class="speed" hidden aria-pressed="false">Fast forward</button>`
 
@@ -68,10 +74,22 @@ export class Hud {
     $('#night').addEventListener('click', onNight)
     $('#speed').addEventListener('click', onSpeed)
     $('#menu').addEventListener('click', onLeave)
+    $('#help').addEventListener('click', onHelp)
+    $('#guide').addEventListener('click', onGuide)
   }
 
   worth(n: number) { $('#worth').textContent = rupees(n) }
-  phase(t: string) { $('#phase').textContent = t }
+  phase(t: string) { $('#phase').textContent = $('#tell').textContent = t }
+  /** Which of the four steps of the month we are in, or null when not playing one. */
+  step(n: number | null) {
+    document.body.classList.toggle('month', n !== null)
+    $('.tracker').hidden = n === null
+    document.querySelectorAll<HTMLElement>('.tracker li').forEach((li, i) => {
+      li.className = n === null || i > n ? '' : i === n ? 'now' : 'past'
+      if (i === n) li.setAttribute('aria-current', 'step')
+      else li.removeAttribute('aria-current')
+    })
+  }
   planning(on: boolean) { $('.posts').hidden = $('.chowk').hidden = $('#menu').hidden = !on }
   speed(shown: boolean, fast: boolean) {
     $('#speed').hidden = !shown
@@ -85,15 +103,17 @@ export class Hud {
       $<HTMLButtonElement>(`[data-slot=${slot}][data-dir="-1"]`).disabled = s.sent[slot] === 0
       $<HTMLButtonElement>(`[data-slot=${slot}][data-dir="1"]`).disabled = !s.canAdd(slot)
     }
-    $('#ask').textContent = s.real ? 'Where did your money go?' : 'Send citizens to work'
-    $('#scale').textContent = `1 citizen = ${rupees(s.citizen)}. Hold + for a crowd, or type an exact amount.`
+    $('#ask').textContent = s.real ? 'Where did your money go?' : 'Send your money to work'
+    $('#scale').textContent = `Each tap sends ${rupees(s.citizen)}. Hold + to send more, or type an amount.`
+    $('#help').hidden = !s.help
+    $('#help').textContent = s.help ?? ''
     $('#chowk').textContent = rupees(s.chowk)
     const short = s.forecast - s.chowk
     $('#meter').style.width = `${s.forecast ? Math.min(100, (s.chowk / s.forecast) * 100) : 100}%`
     $('.chowk').classList.toggle('short', short > 0)
-    const bills = s.real ? `Bills came to ${rupees(s.forecast)}` : `Scouts expect ${rupees(s.forecast)} in bills`
+    const bills = s.real ? `Bills came to ${rupees(s.forecast)}` : `About ${rupees(s.forecast)} of bills are coming`
     $('#hint').textContent = short > 0
-      ? `${bills}. You are ${rupees(short)} short, so monsters will hit the Wall.`
-      : `${bills}, leaving ${rupees(-short)} spare.${s.real ? '' : ' Scouts have been wrong before.'}`
+      ? `${bills}. You are ${rupees(short)} short, so the rest comes out of your emergency fund.`
+      : `${bills}, leaving ${rupees(-short)} spare.${s.real ? '' : ' Surprises happen.'}`
   }
 }

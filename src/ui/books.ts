@@ -33,7 +33,8 @@ class Reader {
     if (n === null) this.wrong.push(el)
     return n ?? 0
   }
-  money(name: string, at?: HTMLElement) { const el = this.field(name, at); return this.check(el, parseRupees(el.value)) }
+  amount(el: HTMLInputElement) { return this.check(el, parseRupees(el.value)) }
+  money(name: string, at?: HTMLElement) { return this.amount(this.field(name, at)) }
   rate(at: HTMLElement) {
     const el = this.field('rate', at)
     const n = Number(el.value.replace('%', '').trim())
@@ -80,30 +81,61 @@ const starter = (): Save => ({
     .map(([name, type]) => ({ id: newId(), name, type, amount: 0 })),
 })
 
+/** Shows one part of a long form at a time. Each part must make sense before moving on. */
+function wizard(d: HTMLElement) {
+  const parts = [...d.querySelectorAll<HTMLElement>('[data-part]')]
+  const [back, next] = d.querySelectorAll<HTMLElement>('[data-go]')
+  let at = 0
+  const show = () => {
+    parts.forEach((p, i) => { p.hidden = i !== at })
+    d.querySelectorAll('.dots li').forEach((li, i) => { li.className = i < at ? 'past' : i === at ? 'now' : '' })
+    d.querySelector<HTMLElement>('[value=cancel]')!.hidden = at > 0
+    back.hidden = at === 0
+    next.hidden = at === parts.length - 1
+    d.querySelector<HTMLElement>('[value=save]')!.hidden = at < parts.length - 1
+    d.scrollTop = 0
+  }
+  back.addEventListener('click', () => { at--; show() })
+  next.addEventListener('click', () => {
+    const r = new Reader(d)
+    for (const el of parts[at].querySelectorAll<HTMLInputElement>('input.money')) r.amount(el)
+    parts[at].querySelectorAll<HTMLElement>('.line.loan[data-id]').forEach((row) => r.rate(row))
+    if (!r.ok()) return
+    at++
+    show()
+    parts[at].querySelector<HTMLElement>('input.money')?.focus({ preventScroll: true })
+  })
+  show()
+}
+
 /** The setup form. Resolves with the new books, or null if cancelled. */
 export async function townHall(current: Save | null): Promise<Save | null> {
   const s = current ?? starter()
   let out: Save | null = null
   await open('form', `
-    <h2>Town Hall</h2>
-    <p>${current ? 'Keep these up to date. Changes apply from the next month you play.' : 'Tell the clerk what you have. Rough numbers are fine, and you can change them later.'}</p>
+    <h2>${current ? 'Town Hall' : 'Set up your town'}</h2>
+    <p>${current ? 'Keep these up to date. Changes apply from the next month you play.' : 'Rough numbers are fine. Skip anything you do not have, and change it later if you like.'}</p>
+    ${current ? '' : '<ol class="dots" aria-hidden="true"><li>Earn</li><li>Have</li><li>Owe</li><li>Spend</li></ol>'}
+    <section data-part>
     <p class="private">Everything stays in this browser on this device. Use nicknames only: no account numbers, no passwords.</p>
     <h3>Each month you earn</h3>
     <label class="pair"><span>Salary that reaches your bank</span>${money('salary', s.salary, 'Salary that reaches your bank')}</label>
     <label class="pair"><span>EPF added (yours and employer's)</span>${money('epfContribution', s.epfContribution, 'EPF added each month')}</label>
-    <h3>What you have</h3><div id="accounts">${s.accounts.map(accountRow).join('')}</div>
+    </section><section data-part><h3>What you have</h3><div id="accounts">${s.accounts.map(accountRow).join('')}</div>
     <button type="button" class="add" data-add="accounts">Add something you own</button>
-    <h3>What you owe</h3>
+    </section><section data-part><h3>What you owe</h3>
     <div class="line loan heads" aria-hidden="true"><span>Loan</span><span>Still owed</span><span>Rate %</span><span>EMI</span></div>
     <div id="loans">${s.loans.map(loanRow).join('')}</div>
     <button type="button" class="add" data-add="loans">Add a loan</button>
     <label class="pair"><span>Unpaid credit card balance</span>${money('card', s.card, 'Unpaid credit card balance')}</label>
-    <h3>Usual monthly bills</h3><p class="hint">Leave out EMIs. They come from your loans.</p><div id="bills">${s.bills.map(billRow).join('')}</div>
+    </section><section data-part><h3>Usual monthly bills</h3><p class="hint">Leave out EMIs. They come from your loans.</p><div id="bills">${s.bills.map(billRow).join('')}</div>
     <button type="button" class="add" data-add="bills">Add a bill</button>
     ${s.history.length ? '' : `<label class="pair"><span>First month to play</span><input type="month" data-f="month" value="${s.nextMonth}" max="${monthKey(new Date())}"></label>`}
+    </section>
     <div class="foot"><p class="error" role="alert"></p><p class="total"></p>
-    <div class="choices"><button class="alt" value="cancel">Cancel</button><button class="go" value="save">Save my town</button></div></div>`, {
+    <div class="choices"><button class="alt" value="cancel">Cancel</button>${current ? '' : '<button type="button" class="alt" data-go="-1">Back</button><button type="button" class="go" data-go="1">Next</button>'}<button class="go" value="save">Save my town</button></div></div>`, {
     init: (d) => {
+      if (!current) wizard(d)
       const total = () => {
         const add = (cls: string) => [...d.querySelectorAll<HTMLInputElement>(`.${cls} [data-f=balance]`)].reduce((n, e) => n + (parseRupees(e.value) ?? 0), 0)
         const card = parseRupees(d.querySelector<HTMLInputElement>('[data-f=card]')!.value) ?? 0
@@ -154,7 +186,7 @@ export async function monthForm(s: Save): Promise<Actuals | null> {
     <h3>Went out</h3>
     ${s.bills.map((b, i) => `<label class="pair"><span>${esc(b.name)}</span>${money(`bill${i}`, b.amount, b.name)}</label>`).join('')}
     ${s.loans.some((l) => l.balance > 0) ? `<p class="hint">EMIs of ${rupees(s.loans.filter((l) => l.balance > 0).reduce((n, l) => n + l.emi, 0))} are added for you.</p>` : ''}
-    <h3>Nobody saw it coming</h3><div id="surprises"></div>
+    <h3>Any surprises?</h3><div id="surprises"></div>
     <button type="button" class="add" data-add="surprises">Add a surprise</button>
     <div class="foot"><p class="error" role="alert"></p>
     <div class="choices"><button class="alt" value="back">Back</button><button class="go" value="play">Bring in the train</button></div></div>`, {
@@ -179,7 +211,7 @@ export async function balanceCheck(expected: Account[], r: MonthResult, label: s
   let out = { accounts: expected, card: r.closing.card }
   const homes = Object.entries(HOMES).map(([home, h]) => ({ h, list: expected.filter((a) => KINDS[a.kind].home === home) })).filter((x) => x.list.length)
   await open('form', `
-    <h2>Morning headcount</h2>
+    <h2>Check your balances</h2>
     <p>Check each balance at the end of ${label} and type what it really says. The boxes show what the books expect.</p>
     ${homes.map(({ h, list }) => `<h3>${h.name}</h3>${list.map((a) => `<label class="pair"><span>${esc(a.name)}</span>${money(`acc-${esc(a.id)}`, a.balance, a.name)}</label>`).join('')}`).join('')}
     <h3>Credit card</h3><label class="pair"><span>Unpaid balance</span>${money('card', r.closing.card, 'Unpaid card balance')}</label>

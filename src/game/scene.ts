@@ -1,5 +1,6 @@
-import { Application, Container, Graphics, Sprite, TextureSource } from 'pixi.js'
+import { Application, Container, Graphics, Polygon, Sprite, TextureSource } from 'pixi.js'
 import { Backdrop } from './backdrop'
+import type { Post } from './crowd'
 import { box, faceL, faceR, ground, iso, quad, shade, type P } from './iso'
 import { aunty, bro, cow, dadi, uncle } from './sprites'
 
@@ -40,6 +41,8 @@ export class Scene {
   heights: Heights = { sip: 0, stocks: 0, epf: 0, vault: 0, wall: 0 }
   /** Extra space above the town on phones, in CSS pixels. */
   headroom = 0
+  /** Height of the buttons along the top of a phone, in CSS pixels. */
+  readonly lid = 110
   /** Height of the panels along the bottom of a phone, in CSS pixels. */
   dock = 70
   /** On phones the town is bigger than the screen and a camera moves over it. */
@@ -49,6 +52,9 @@ export class Scene {
   private focusAt = 0
   private held?: P
   private heldAt = -1e9
+  /** Called when a building is tapped. */
+  onPlace?: (post: Post) => void
+  private plaza = new Container()
   /** How high the autos fly. */
   sky = 0
 
@@ -58,7 +64,7 @@ export class Scene {
     this.app.stage.addChild(this.back.view, this.root)
     this.root.addChild(this.world, this.lights)
     this.drawGround()
-    this.world.addChild(this.things)
+    this.world.addChild(this.plaza, this.things)
     this.drawScenery()
     this.drawTrain()
     this.drawCannon()
@@ -68,6 +74,12 @@ export class Scene {
       const g = this.thing(15.4 + y + 0.6)
       g.label = String(y)
       this.wall.push(g)
+    }
+    this.plaza.hitArea = new Polygon([iso(6.9, 6.9), iso(11.1, 6.9), iso(11.1, 11.1), iso(6.9, 11.1)].flatMap((p) => [p.x, p.y]))
+    for (const [post, parts] of this.places()) for (const part of parts) {
+      part.eventMode = 'static'
+      part.cursor = 'pointer'
+      part.on('pointertap', () => { if (!this.dragged) this.onPlace?.(post) })
     }
     // The named characters are larger than life so they never get lost in their own crowds.
     for (const c of [this.uncle, this.aunty, this.bro, this.dadi]) c.scale.set(2)
@@ -127,7 +139,7 @@ export class Scene {
 
   /** Where the town must sit for a point to be in the middle of the free space, without showing past its edges. */
   private seat(p: P): P {
-    const w = innerWidth / this.scale, top = 64 / this.scale, bottom = (innerHeight - this.dock) / this.scale
+    const w = innerWidth / this.scale, top = this.lid / this.scale, bottom = (innerHeight - this.dock) / this.scale
     const fit = (want: number, lo: number, hi: number, a: number, b: number) => (b - a >= hi - lo ? (a + b - lo - hi) / 2 : Math.max(b - hi, Math.min(a - lo, want)))
     return { x: fit(w / 2 - p.x, -300, 344, 0, w), y: fit((top + bottom) / 2 - p.y, -84, 326, top, bottom) }
   }
@@ -155,7 +167,7 @@ export class Scene {
       const dx = e.clientX - from.x, dy = e.clientY - from.y
       if (!going && Math.hypot(dx, dy) < 7) return
       going = true
-      const mid = { x: innerWidth / this.scale / 2, y: (64 + innerHeight - this.dock) / this.scale / 2 }
+      const mid = { x: innerWidth / this.scale / 2, y: (this.lid + innerHeight - this.dock) / this.scale / 2 }
       const x = from.at.x + dx / this.scale, y = from.at.y + dy / this.scale
       const seat = this.seat({ x: mid.x - x, y: mid.y - y })
       this.held = { x: mid.x - seat.x, y: mid.y - seat.y }
@@ -189,6 +201,26 @@ export class Scene {
   shake(g: Container, amount = 3): (k: number) => void {
     if (calm.matches) return () => {}
     return (k: number) => { g.pivot.x = k >= 1 ? 0 : Math.round(Math.sin(k * 40) * amount * (1 - k)) }
+  }
+  private places(): [Post, Container[]][] {
+    return [['chowk', [this.plaza]], ['wall', this.wall], ['sip', [this.sip]], ['stocks', [this.towers]], ['epf', [this.epf]], ['vault', [this.vault]], ['cannon', [this.cannon]]]
+  }
+  /** The middle of a building, in world pixels. */
+  middle(post: Post): P {
+    const h = this.heights
+    return { chowk: iso(9, 9), wall: iso(15.7, 13, h.wall / 2), sip: iso(3.4, 13.1, h.sip / 2), stocks: iso(12.8, 4.3, h.stocks / 2), epf: iso(2.8, 5, 12), vault: iso(6.2, 4.6, h.vault / 2), cannon: iso(13.4, 12.2, 8) }[post]
+  }
+  /** Lets a building show that it felt the tap. */
+  parts(post: Post) { return this.places().find(([p]) => p === post)![1] }
+  /** Pictures for the guide. */
+  async picture(target: Container) { return this.app.renderer.extract.base64({ target, resolution: 3 }) }
+  plazaPicture() {
+    const g = new Graphics()
+    ground(g, 0, 0, 4.2, 4.2, 0xe39a6c)
+    for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) if ((x + y) % 2) ground(g, 0.1 + x / 2, 0.1 + y / 2, 0.6 + x / 2, 0.6 + y / 2, 0xf8c98f)
+    const r = iso(2.1, 2.1)
+    g.ellipse(r.x, r.y, 17, 8).fill(0xe0218a).ellipse(r.x, r.y, 13, 6).fill(0xffd23f).ellipse(r.x, r.y, 8, 4).fill(0x1fa89a)
+    return g
   }
   get wallParts() { return this.wall }
 

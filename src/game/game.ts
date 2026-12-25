@@ -11,7 +11,11 @@ import { isOurs, load, store } from '../engine/store'
 import type { Allocation, Attack, BillId, Month, MonthResult, Town } from '../engine/types'
 import { alertBox, backupRoom, balanceCheck, ledgerBook, monthForm, townHall } from '../ui/books'
 import { cabinet } from '../ui/badges'
-import { menu, newspaper } from '../ui/dialogs'
+import { Coach } from '../ui/coach'
+import { guide, type Art } from '../ui/guide'
+import { PlaceCard } from '../ui/placecard'
+import { MONSTERS, PLACES } from '../ui/places'
+import { learned, menu, newspaper, type Go } from '../ui/dialogs'
 import { Hud, type Slot } from '../ui/hud'
 import { Labels } from '../ui/labels'
 import type { TimePanel } from '../ui/timepanel'
@@ -22,7 +26,7 @@ import { iso, type P } from './iso'
 import { LINES, makeMonster, SURPRISE } from './monsters'
 import { Scene, tall, type Heights } from './scene'
 import { TimeTravel } from './timetravel'
-import { rat } from './sprites'
+import { portrait, rat } from './sprites'
 
 const POST: Record<Slot, Post> = { wall: 'wall', sip: 'sip', stocks: 'stocks', prepay: 'cannon' }
 /** Where the phone camera looks when money is sent somewhere. */
@@ -34,7 +38,11 @@ export class Game {
   clock = new Clock()
   crowd = new Crowd(this.scene.things)
   labels = new Labels((p) => this.scene.toScreen(p))
-  hud = new Hud((s, d) => this.assign(s, d), (s, n) => this.setAmount(s, n), () => this.dayOver?.(true), () => this.toggleSpeed(), () => this.dayOver?.(false))
+  hud = new Hud((s, d) => this.assign(s, d), (s, n) => this.setAmount(s, n), () => this.dayOver?.(true), () => this.toggleSpeed(), () => this.dayOver?.(false), () => this.fillIn(), () => void this.openGuide(false))
+  private card = new PlaceCard((p) => this.placeState(p), (p, d) => this.assign(p === 'cannon' ? 'prepay' : (p as Slot), d))
+  private coach?: Coach
+  private paused = false
+  private art?: Art
   /** What the town looks like right now. The engine decides what it becomes. */
   private town: Town = { ...sampleTown }
   private opening: Town = { ...sampleTown }
@@ -54,7 +62,7 @@ export class Game {
   async start(canvas: HTMLCanvasElement) {
     await this.scene.init(canvas)
     this.scene.app.ticker.add((t) => {
-      const dt = Math.min(t.elapsedMS, 250) / 1000 * this.clock.speed
+      const dt = this.paused ? 0 : Math.min(t.elapsedMS, 250) / 1000 * this.clock.speed
       this.clock.update(dt)
       this.crowd.update(dt)
       this.scene.update(dt)
@@ -62,6 +70,7 @@ export class Game {
     })
     this.signs()
     this.quips()
+    this.scene.onPlace = (p) => this.tapPlace(p)
     // the backdrop has its own coordinates; the town may have been moved by the camera
     this.scene.back.onTap = (say, at) => { sound.play('back'); this.labels.say(say, () => { const p = at(); return { x: p.x - this.scene.root.x, y: p.y - this.scene.root.y } }, 1800) }
     const { save, problem } = load()
@@ -74,10 +83,14 @@ export class Game {
 
     const dream = new DreamTown(this)
     const auto = new TimeTravel(this)
+    let jump: Go | undefined
     for (;;) {
       this.home()
-      const go = await menu(this.save)
-      if (go === 'sample') await this.demo(dream)
+      const go: Go = jump ?? (await menu(this.save))
+      jump = undefined
+      if (go === 'guide') { if (await this.openGuide(true) === 'tour') jump = 'tour' }
+      else if (go === 'tour') { if (await this.demo(dream, true) === 'hall') jump = 'hall' }
+      else if (go === 'sample') await this.demo(dream)
       else if (go === 'real' && this.save) await this.play(this.save, dream)
       else if (go === 'dream') await (this.save ? dream.play(townFrom(this.save), dreamMonth(this.save)) : dream.play(sampleTown, sampleMonth))
       else if (go === 'time') await this.ride(auto)
@@ -111,6 +124,7 @@ export class Game {
     this.town = town
     this.scene.setHeights(heights)
     for (const [post, el] of Object.entries(this.tags)) el.textContent = spoken(town[post as keyof Town])
+    this.card.refresh()
     if (unit) for (const p of ['chowk', 'wall', 'sip', 'stocks', 'epf', 'vault'] as const) this.crowd.setCount(p, Math.round(town[p] / unit))
   }
 
@@ -125,15 +139,26 @@ export class Game {
     }
   }
 
-  private async demo(dream: DreamTown) {
+  private async demo(dream: DreamTown, taught = false) {
     for (;;) {
       this.real = false
       this.stage(sampleTown, sampleMonth)
+      if (taught) this.coach = new Coach(portrait('aunty'))
+      await this.teach('Namaste, Mayor! I am SIP Aunty. This town is made of your money, and each little person is about ₹2,000 of it.', () => this.spot('chowk'), 'Hello, Aunty')
       await this.payday()
+      await this.teach('Your salary came in on the train. It is waiting at the Chowk. Think of the Chowk as your bank account.', () => this.spot('chowk'))
       if (!(await this.plan())) return
       const result = await this.night(async (r) => r)
       sound.play('paper')
       const next = await newspaper(writePaper(result), this.month.label, false)
+      if (taught) {
+        this.coach = undefined
+        if (next === 'again') continue
+        if (next === 'dream') { await dream.play(result.closing, sampleMonth); return }
+        const then = await learned(!!this.save)
+        if (then === 'again') continue
+        return then
+      }
       if (next === 'again') continue
       if (next === 'dream') await dream.play(result.closing, sampleMonth)
       return
@@ -161,6 +186,70 @@ export class Game {
     if (await newspaper(writePaper(result), label, true, won) === 'dream') await dream.play(townFrom(this.save!), dreamMonth(this.save!))
   }
 
+  private spot(p: Post) { return this.scene.toScreen(this.scene.middle(p)) }
+
+  /** One line from SIP Aunty, if she is teaching. Returns false once the lesson is over. */
+  private async teach(text: string, at?: string | (() => P), next?: string, until?: () => boolean, bright = false) {
+    if (!this.coach) return false
+    const heard = await this.coach.say({ text, at, next, until, bright })
+    if (heard === 'skip') this.coach = undefined
+    return heard === 'next'
+  }
+  private async planLesson() {
+    const { sent } = this
+    void (await this.teach('This is your emergency fund, the Wall. It saves you in bad months. Tap the + a few times to make it stronger.', '.row.wall', undefined, () => sent.wall >= this.unit * 3)
+      && await this.teach('Strong! Now tap + here too. This buys mutual funds, which can grow over the years.', '.row.sip', undefined, () => sent.sip > 0)
+      && await this.teach('Stocks can jump or fall quickly. Extra on your loan makes the loan smaller. Try them if you like.', '.row.prepay')
+      && await this.teach('Always look here before you finish. A full green bar means there is enough left for your bills.', '.chowk')
+      && await this.teach('You can also tap any building to see what it is. When you are ready, start the night.', '#night', undefined, () => !this.planning, true))
+  }
+
+  /** What an info card shows about a building. */
+  private placeState(p: Post) {
+    const s = p === 'cannon' ? 'prepay' : p in this.sent ? (p as Slot) : undefined
+    // years ahead, exact rupees would pretend to know too much
+    const say = this.panel ? spoken : rupees
+    const amount = p === 'cannon' ? (this.town.loan > 0 ? `${say(this.town.loan)} still owed` : 'No loan. Lucky you.') : say(this.town[p])
+    return { amount, send: this.planning && s ? { sent: rupees(this.sent[s]), add: this.canAdd(s), take: this.sent[s] > 0 } : undefined }
+  }
+  private tapPlace(p: Post) {
+    sound.play('tap')
+    for (const part of this.scene.parts(p)) void this.clock.tween(0.4, this.scene.shake(part, 2))
+    this.card.open(p, this.spot(p))
+  }
+
+  private async openGuide(tour: boolean) {
+    this.paused = true
+    try {
+      this.art ??= await this.drawArt()
+      return await guide(this.art, tour)
+    } finally { this.paused = false }
+  }
+  private async drawArt() {
+    const art: Art = {}
+    const { scene } = this
+    const plaza = scene.plazaPicture()
+    art.chowk = await scene.picture(plaza)
+    plaza.destroy()
+    for (const p of Object.keys(PLACES) as Post[]) if (p !== 'chowk') art[p] = await scene.picture(scene.parts(p)[p === 'wall' ? 8 : 0])
+    for (const id of Object.keys(MONSTERS) as BillId[]) {
+      const m = makeMonster(id)
+      art[id] = await scene.picture(m)
+      m.destroy({ children: true })
+    }
+    return art
+  }
+
+  /** The shortcut on the plan panel: last month's amounts, or an example in the practice town. */
+  private fillIn() {
+    const last = this.save?.history.at(-1)?.allocation
+    const round = (n: number) => Math.floor(n / this.unit) * this.unit
+    const spare = Math.max(0, this.town.chowk + this.sent.wall + this.sent.sip + this.sent.stocks + this.sent.prepay - expectedBills(this.month) * 1.15)
+    const want: Allocation = this.real && last ? last : { wall: round(spare * 0.45), sip: round(spare * 0.35), stocks: 0, prepay: round(spare * 0.2) }
+    for (const s of Object.keys(want) as Slot[]) this.setAmount(s, 0)
+    for (const s of Object.keys(want) as Slot[]) this.setAmount(s, want[s])
+  }
+
   /** Lets one of the locals comment. */
   speak(who: 'uncle' | 'aunty' | 'bro' | 'dadi', text: string) {
     const c = this.scene[who]
@@ -175,7 +264,10 @@ export class Game {
   private signs() {
     const sign = (post: Post, t: string, x: number, y: number, z: () => number) => {
       const el = this.labels.pin('sign', t, () => iso(x, y, z()))
-      this.tags[post] = el.appendChild(document.createElement('small'))
+      const under = el.appendChild(document.createElement('small'))
+      under.innerHTML = `<span>${PLACES[post].plain}</span><b></b>`
+      this.tags[post] = under.querySelector('b')!
+      el.addEventListener('click', () => this.tapPlace(post))
     }
     const h = () => this.scene.heights
     sign('epf', 'EPF Bhavan', 2.4, 5, () => 36 + h().epf)
@@ -212,6 +304,7 @@ export class Game {
     })
     for (const [post, el] of Object.entries(this.tags)) el.textContent = rupees(t[post as keyof Town])
     this.hud.worth(netWorth(this.town))
+    this.card.refresh()
   }
   private heads = (n: number) => Math.round(n / this.unit)
 
@@ -233,6 +326,8 @@ export class Game {
     this.clock.speed = 1
     this.hud.speed(false, false)
     this.hud.planning(false)
+    this.hud.step(null)
+    this.card.close()
     this.scene.setNight(0)
     this.scene.setTrain(30)
     this.scene.back.weather = 'day'
@@ -244,7 +339,8 @@ export class Game {
 
   private async payday() {
     const { month } = this
-    this.hud.phase(`Payday, ${month.label}`)
+    this.hud.step(0)
+    this.hud.phase(month.salary > 0 ? `${month.label}: your salary is arriving` : `${month.label}: no salary this month`)
     this.hud.speed(true, this.clock.speed > 1)
     this.scene.look(iso(6, 4))
     if (month.salary > 0) {
@@ -311,6 +407,7 @@ export class Game {
       citizen: this.unit,
       canAdd: this.canAdd,
       real: this.real,
+      help: !this.real ? 'Show an example' : this.save?.history.length ? 'Same as last month' : undefined,
       notes: {
         wall: `${rupees(this.town.wall)}, ${monthsOfCover(this.town.wall, this.month).toFixed(1)} months of bills`,
         sip: `${rupees(this.town.sip)} now`,
@@ -321,19 +418,30 @@ export class Game {
   }
 
   private async plan() {
-    this.hud.phase(`Day, ${this.month.label}`)
+    this.hud.step(1)
+    this.hud.phase(this.real ? 'Fill in where your money went' : 'Send money to work, but keep enough for bills')
     this.clock.speed = 1
     this.hud.speed(false, false)
     this.planning = true
     this.hud.planning(true)
-    this.scene.dock = 365
+    this.scene.dock = 385
     this.scene.look(iso(9, 9))
     this.renderPlan()
     if (this.scene.canRoam && !this.hinted) {
       this.hinted = true
       this.labels.say('Drag the town to look around', () => iso(9, 9, 24), 4000)
     }
-    const played = await new Promise<boolean>((r) => { this.dayOver = r })
+    const played = await new Promise<boolean>((r) => {
+      this.dayOver = r
+      if (this.coach) void this.planLesson()
+      else if (this.real && !this.save?.history.length) {
+        this.coach = new Coach(portrait('aunty'))
+        void this.teach('Your first real month! Copy what you truly did: how much you saved, invested or paid extra on a loan. Nothing at all? Leave them at zero.', '.posts', 'Okay').then(() => { this.coach = undefined })
+      }
+    })
+    this.coach?.cancel()
+    if (this.real || !played) this.coach = undefined
+    this.card.close()
     this.dayOver = undefined
     this.planning = false
     this.scene.dock = 70
@@ -389,7 +497,8 @@ export class Game {
   private async night(morning: (r: MonthResult) => Promise<MonthResult>) {
     const { opening } = this
     const books = resolveMonth(opening, this.month, this.sent)
-    this.hud.phase('Night. The bills are coming.')
+    this.hud.step(2)
+    this.hud.phase('The bills are coming')
     this.hud.speed(true, this.clock.speed > 1)
     const bg = document.body
     bg.classList.add('night')
@@ -397,6 +506,8 @@ export class Game {
     sound.setMood('night')
     this.scene.look(iso(14, 9.5))
     await this.clock.tween(1.6, (k) => this.scene.setNight(ease(k)))
+
+    await this.teach('Here come your bills! They take from your bank first. If that runs out they smash the Wall, and after that it goes on your credit card.')
 
     const emi = books.attacks.find((a) => a.bill.id === 'emi')
     const boss = emi && this.monster('emi', { x: 21.5, y: 15.4 })
@@ -449,14 +560,17 @@ export class Game {
       boss.m.destroy({ children: true })
     }
 
+    if (emi) await this.teach('That was EMI-zilla, your loan. He comes back every month until the loan is paid off.')
     if (books.closing.chowk > 0) await this.ratWatch(books.idleErosion)
 
-    this.hud.phase('Morning.')
+    this.hud.step(3)
+    this.hud.phase('Good morning! Here is how the month went')
     this.scene.look(iso(9, 9))
     sound.play('morning')
     sound.setMood('day')
     bg.classList.remove('night')
     await this.clock.tween(1.4, (k) => this.scene.setNight(1 - ease(k)))
+    await this.teach('You made it to morning! The newspaper tells you where every rupee went.', undefined, 'Read the news')
     const result = await morning(books)
     this.show(result.closing)
     const { growth: g } = result
