@@ -1,5 +1,6 @@
 import '@fontsource/baloo-2/500.css'
 import '@fontsource/baloo-2/700.css'
+import '@fontsource/baloo-2/800.css'
 import '@fontsource/rozha-one/400.css'
 import '@fontsource/martel/400.css'
 import '@fontsource/martel/700.css'

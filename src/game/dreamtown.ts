@@ -50,6 +50,7 @@ export class DreamTown {
       this.g.hud.phase('Dreaming')
       this.g.scene.dock = 200
       sound.setMood('dream')
+      this.g.scene.back.weather = 'dream'
       this.setup = await dreamSetup(this.setup)
       const run = new DreamRun(start, month, this.setup, drawYear(seed))
       await this.live(run)

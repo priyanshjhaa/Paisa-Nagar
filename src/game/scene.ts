@@ -1,4 +1,5 @@
 import { Application, Container, Graphics, Sprite, TextureSource } from 'pixi.js'
+import { Backdrop } from './backdrop'
 import { box, faceL, faceR, ground, iso, quad, shade, type P } from './iso'
 import { aunty, bro, cow, dadi, uncle } from './sprites'
 
@@ -13,6 +14,8 @@ export const tall = { sip: (m: number) => rise(m, 12, 38), stocks: (m: number) =
 /** The town itself: scenery, buildings that resize with balances, and lighting. */
 export class Scene {
   app = new Application()
+  /** The hills, the sky and the coin fight. */
+  back = new Backdrop()
   root = new Container()
   world = new Container()
   things = new Container({ sortableChildren: true })
@@ -52,7 +55,7 @@ export class Scene {
   async init(canvas: HTMLCanvasElement) {
     TextureSource.defaultOptions.scaleMode = 'nearest'
     await this.app.init({ canvas, antialias: false, backgroundAlpha: 0, resolution: 1, width: 640, height: 400, roundPixels: true })
-    this.app.stage.addChild(this.root)
+    this.app.stage.addChild(this.back.view, this.root)
     this.root.addChild(this.world, this.lights)
     this.drawGround()
     this.world.addChild(this.things)
@@ -105,6 +108,7 @@ export class Scene {
     const whole = Math.min(w / 636, roomH / 410)
     this.scale = this.roams ? Math.max(whole, Math.min(1, Math.max(0.8, roomH / 410))) : Math.max(0.55, whole)
     this.app.renderer.resize(Math.ceil(w / this.scale), Math.ceil(h / this.scale))
+    this.back.resize(Math.ceil(w / this.scale), Math.ceil(h / this.scale))
     this.app.canvas.style.width = `${Math.ceil(w / this.scale) * this.scale}px`
     this.app.canvas.style.height = `${Math.ceil(h / this.scale) * this.scale}px`
     if (this.roams) return this.aim(1)
@@ -167,8 +171,9 @@ export class Scene {
 
   setNight(k: number) {
     this.night = k
+    this.back.setNight(k)
     const c = (a: number, b: number) => Math.round(a + (b - a) * k)
-    this.world.tint = (c(255, 158) << 16) | (c(255, 150) << 8) | c(255, 225)
+    this.world.tint = (c(255, 186) << 16) | (c(255, 160) << 8) | c(255, 206)
     this.lights.alpha = k
   }
 
@@ -189,14 +194,17 @@ export class Scene {
 
   private drawGround() {
     const g = new Graphics()
+    // the rock it floats on
+    g.poly([-288, 158, -262, 196, -214, 210, -176, 246, -118, 262, -72, 304, -8, 322, 30, 350, 66, 326, 128, 300, 166, 262, 226, 236, 268, 204, 320, 174, 32, 322]).fill(0x9a7150).stroke({ color: 0x5b4030, width: 1.5, alpha: 0.7 })
+    g.poly([-214, 210, -176, 246, -118, 262, -72, 304, -8, 322, 30, 350, 32, 322, -200, 204]).fill(0xb68a63)
     // the slab of earth the town sits on
-    faceL(g, 18, 0, 20, -16, 0, 0xa8553a); faceR(g, 20, 0, 18, -16, 0, 0x7d3b32)
-    faceL(g, 18, 0, 20, -5, 0, 0x4f9e3f); faceR(g, 20, 0, 18, -5, 0, 0x3a7d3a)
-    ground(g, 0, 0, 20, 18, 0x7ccb4f)
+    faceL(g, 18, 0, 20, -16, 0, 0xc58a5c); faceR(g, 20, 0, 18, -16, 0, 0x9a6547)
+    faceL(g, 18, 0, 20, -5, 0, 0x86b052); faceR(g, 20, 0, 18, -5, 0, 0x6a9448)
+    ground(g, 0, 0, 20, 18, 0xa6d06a)
     for (let i = 0; i < 150; i++) {
       const x = (i * 7.31) % 19.6, y = (i * 4.77) % 17.6
       const p = iso(x + 0.2, y + 0.2)
-      g.rect(p.x, p.y, i % 3 ? 2 : 1, 1).fill(i % 4 ? 0x5fb03f : 0xb5e86a)
+      g.rect(p.x, p.y, i % 3 ? 2 : 1, 1).fill(i % 4 ? 0x8bbb55 : 0xd3ec95)
     }
     // railway
     ground(g, 0, 0.5, 20, 1.7, 0xb09a86)
@@ -204,13 +212,13 @@ export class Scene {
     ground(g, 0, 0.8, 20, 0.88, 0xe5e8f2); ground(g, 0, 1.32, 20, 1.4, 0xe5e8f2)
     ground(g, 3, 1.9, 11, 2.9, 0xd9d3e6); ground(g, 3, 1.9, 11, 2.05, 0xffd23f)
     // roads
-    ground(g, 0, 8.2, 20, 9.8, 0x575a78)
-    ground(g, 8.2, 2.9, 9.8, 18, 0x575a78)
+    ground(g, 0, 8.2, 20, 9.8, 0x8b7f86)
+    ground(g, 8.2, 2.9, 9.8, 18, 0x8b7f86)
     for (let i = 0; i < 20; i++) ground(g, i + 0.2, 8.95, i + 0.7, 9.05, 0xf3e9a6)
     for (let i = 3; i < 18; i++) ground(g, 8.95, i + 0.2, 9.05, i + 0.7, 0xf3e9a6)
     // the Chowk
-    ground(g, 6.9, 6.9, 11.1, 11.1, 0xe07a4b)
-    for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) if ((x + y) % 2) ground(g, 7 + x / 2, 7 + y / 2, 7.5 + x / 2, 7.5 + y / 2, 0xf6b56b)
+    ground(g, 6.9, 6.9, 11.1, 11.1, 0xe39a6c)
+    for (let x = 0; x < 8; x++) for (let y = 0; y < 8; y++) if ((x + y) % 2) ground(g, 7 + x / 2, 7 + y / 2, 7.5 + x / 2, 7.5 + y / 2, 0xf8c98f)
     const r = iso(9, 9)
     g.ellipse(r.x, r.y, 17, 8).fill(0xe0218a).ellipse(r.x, r.y, 13, 6).fill(0xffd23f).ellipse(r.x, r.y, 8, 4).fill(0x1fa89a).ellipse(r.x, r.y, 3, 1.5).fill(0xffffff)
     // yards
@@ -236,7 +244,7 @@ export class Scene {
     const g = this.thing(x + y)
     const p = iso(x, y)
     g.rect(p.x - 1, p.y - 8, 3, 8).fill(0x7a4a24)
-    g.circle(p.x, p.y - 13 * s, 8 * s).fill(0x2c8a45).circle(p.x - 3, p.y - 16 * s, 5 * s).fill(0x47ad50)
+    g.circle(p.x, p.y - 13 * s, 8 * s).fill(0x6aa257).stroke({ color: 0x47703c, width: 1 }).circle(p.x - 3, p.y - 16 * s, 5 * s).fill(0x8cc070)
   }
 
   private drawScenery() {
@@ -365,6 +373,7 @@ export class Scene {
   update(dt: number) {
     this.t += dt
     const t = this.t
+    this.back.update(dt, this.roams ? this.root.x - innerWidth / this.scale / 2 : 0)
     if (this.roams) this.aim(calm.matches ? 1 : Math.min(1, dt * 3.5))
     this.aunty.pivot.y = Math.sin(t * 5) > 0.6 ? 1 : 0
     this.dadi.pivot.y = Math.sin(t * 1.3) > 0.9 ? 1 : 0

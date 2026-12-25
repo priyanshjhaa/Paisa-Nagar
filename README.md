@@ -14,6 +14,8 @@ Your numbers stay in your browser's local storage. Nothing is sent anywhere. Cle
 
 **Phase 5, Sound and badges:** music and effects made in the browser with no audio files, badges for steady habits (never for market luck), and a larger town on phones that you can drag around.
 
+**Phase 6, Cozy look:** warm colours, chunky doodle outlines and a living background of floating islands, kites, lanterns and jetpack troopers having a coin fight. Tap one.
+
 ```bash
 npm install
 npm run dev     # http://localhost:5183

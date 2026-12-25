@@ -21,6 +21,7 @@ export class TimeTravel {
     g.stage(start.town, month)
     document.body.classList.add('future')
     sound.setMood('future')
+    g.scene.back.weather = 'future'
     g.scene.headroom = 215
     g.scene.fit()
     let guesses = saved ?? GUESSES

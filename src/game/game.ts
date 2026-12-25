@@ -62,6 +62,8 @@ export class Game {
     })
     this.signs()
     this.quips()
+    // the backdrop has its own coordinates; the town may have been moved by the camera
+    this.scene.back.onTap = (say, at) => { sound.play('back'); this.labels.say(say, () => { const p = at(); return { x: p.x - this.scene.root.x, y: p.y - this.scene.root.y } }, 1800) }
     const { save, problem } = load()
     this.save = save
     this.home()
@@ -233,6 +235,7 @@ export class Game {
     this.hud.planning(false)
     this.scene.setNight(0)
     this.scene.setTrain(30)
+    this.scene.back.weather = 'day'
     this.scene.dock = 70
     this.scene.look(iso(9, 9))
     sound.setMood('day')
