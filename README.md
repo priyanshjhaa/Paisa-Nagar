@@ -6,6 +6,10 @@ A town defence game where the town is your personal finances. Your salary arrive
 
 **Phase 2, Dream Town:** a year in about a minute on a copy of the town, with random events and a verdict. Add `?seed=6` to the address to replay a particular year.
 
+**Phase 3, Your own numbers:** set up your accounts, loans and bills in Town Hall, play each month as it really happened, and read it all back in the Ledger. Months can be undone.
+
+Your numbers stay in your browser's local storage. Nothing is sent anywhere. Clearing browser data deletes them, so use Backup and restore. Backups are readable text files, not encrypted.
+
 ```bash
 npm install
 npm run dev     # http://localhost:5183

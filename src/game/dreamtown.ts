@@ -38,17 +38,17 @@ const REACTIONS: Partial<Record<`${EventId}:${string}`, ['uncle' | 'aunty' | 'br
 export class DreamTown {
   private bar = new DreamBar()
   private setup: Setup = { plan: 'sip', insured: false }
-  constructor(private g: Game, private month: Month) {}
+  constructor(private g: Game) {}
 
   /** Runs dreams until the mayor wakes up. The starting town is only ever copied. */
-  async play(start: Town) {
+  async play(start: Town, month: Month) {
     let seed = firstSeed()
     for (;;) {
-      this.g.stage(start)
+      this.g.stage(start, month)
       document.body.classList.add('dream')
       this.g.hud.phase('Dreaming')
       this.setup = await dreamSetup(this.setup)
-      const run = new DreamRun(start, this.month, this.setup, drawYear(seed))
+      const run = new DreamRun(start, month, this.setup, drawYear(seed))
       await this.live(run)
       this.g.hud.speed(false, false)
       this.g.clock.speed = 1
@@ -105,7 +105,7 @@ export class DreamTown {
     await clock.wait(0.7)
 
     if (!calm.matches) void clock.tween(0.5, (k) => scene.setNight(ease(k) * 0.75))
-    const mob = (['rent', 'groceries', 'power', 'delivery', 'emi'] as BillId[])
+    const mob = [...new Set<BillId>(run.month.bills.filter((b) => b.expected).map((b) => b.id))]
       .filter((b) => b !== 'emi' || run.town.loan > 0)
       .map((b, i) => g.monster(b, { x: 21.5 + i * 0.4, y: 8.4 + (i % 3) * 0.7 }))
     await Promise.all(mob.map(async (m, i) => {
@@ -143,7 +143,7 @@ export class DreamTown {
     const h = { ...scene.heights }
     await clock.tween(1.9, (k) => {
       scene.setNight(k)
-      scene.setHeights({ sip: h.sip, stocks: h.stocks, wallCover: h.wallCover * (1 - k) })
+      scene.setHeights({ sip: h.sip, stocks: h.stocks, vault: h.vault, wallCover: h.wallCover * (1 - k) })
       // only the picture sinks; the balances are already final
       scene.root.pivot.y = -Math.round(ease(k) * 26)
     })

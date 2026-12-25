@@ -1,8 +1,11 @@
 import { Application, Container, Graphics, Sprite, TextureSource } from 'pixi.js'
 import { box, faceL, faceR, ground, iso, quad, shade, type P } from './iso'
-import { aunty, bro, cow, uncle } from './sprites'
+import { aunty, bro, cow, dadi, uncle } from './sprites'
 
-export interface Heights { sip: number; stocks: number; wallCover: number }
+export interface Heights { sip: number; stocks: number; vault: number; wallCover: number }
+/** Building height from months of bills held there. It flattens out so crores still fit on screen. */
+const rise = (months: number, base: number, k: number) => Math.min(150, base + k * Math.log1p(Math.max(0, months)))
+export const tall = { sip: (m: number) => rise(m, 12, 38), stocks: (m: number) => rise(m, 18, 50), vault: (m: number) => rise(m, 12, 14) }
 
 /** The town itself: scenery, buildings that resize with balances, and lighting. */
 export class Scene {
@@ -14,6 +17,8 @@ export class Scene {
   uncle = this.person(uncle, 3.6, 7.3)
   aunty = this.person(aunty, 5.9, 13.2)
   bro = this.person(bro, 13.2, 4.6)
+  dadi = this.person(dadi, 5.6, 4.6)
+  vault = this.thing(8.5)
   train = new Container()
   cannon = new Container()
   sip = this.thing(13.6)
@@ -24,7 +29,7 @@ export class Scene {
   private scale = 2
   private t = 0
   private night = 0
-  heights: Heights = { sip: 0, stocks: 0, wallCover: 0 }
+  heights: Heights = { sip: 0, stocks: 0, vault: 0, wallCover: 0 }
 
   async init(canvas: HTMLCanvasElement) {
     TextureSource.defaultOptions.scaleMode = 'nearest'
@@ -44,7 +49,7 @@ export class Scene {
       this.wall.push(g)
     }
     // The named characters are larger than life so they never get lost in their own crowds.
-    for (const c of [this.uncle, this.aunty, this.bro]) c.scale.set(2)
+    for (const c of [this.uncle, this.aunty, this.bro, this.dadi]) c.scale.set(2)
     this.place(this.uncle, 3.9, 6.5)
     this.uncle.zIndex = 14.4
     this.aunty.zIndex = 25
@@ -99,6 +104,7 @@ export class Scene {
     this.heights = h
     this.drawSip(h.sip)
     this.drawTowers(h.stocks)
+    this.drawVault(h.vault)
     for (const g of this.wall) this.drawWall(g.clear(), Number(g.label), h.wallCover)
   }
 
@@ -162,8 +168,6 @@ export class Scene {
 
   private drawScenery() {
     this.house(1.2, 2.3, 1.5, 1.2, 18, 0xffd23f)
-    this.house(4.6, 4, 1.4, 1.3, 26, 0xff8fb1)
-    this.house(6.4, 4.2, 1.3, 1.6, 18, 0x59c9d6)
     this.house(1, 10.3, 1.4, 1, 18, 0xa98be8)
     this.house(1.2, 15.4, 1.8, 1.4, 28, 0x59c9d6)
     this.house(10.6, 15.6, 1.6, 1.4, 22, 0xffa24d)
@@ -192,9 +196,9 @@ export class Scene {
     ground(s, 3.1, 2, 7.8, 2.9, 0xd1305c, 20); faceL(s, 2.9, 3.1, 7.8, 17, 20, 0xffd23f)
   }
 
-  private drawSip(balance: number) {
+  private drawSip(months: number) {
     const g = this.sip.clear()
-    const h = 12 + balance / 2400 // brick by brick
+    const h = tall.sip(months) // brick by brick
     box(g, 2, 11.6, 4.9, 14.6, h, 0xd9603f)
     for (let z = 3; z < h; z += 3) { faceL(g, 14.6, 2, 4.9, z, z + 0.7, 0x9c3f2c); faceR(g, 4.9, 11.6, 14.6, z, z + 0.7, 0x74301f) }
     for (let z = 4; z + 8 < h; z += 12) {
@@ -206,9 +210,9 @@ export class Scene {
     faceL(g, 14.6, 2, 4.9, h + 6, h + 7.2, 0xf0c98a); faceR(g, 4.9, 11.6, 14.6, h + 6, h + 7.2, 0xc99a5a)
   }
 
-  private drawTowers(balance: number) {
+  private drawTowers(months: number) {
     const g = this.towers.clear()
-    const h = 18 + balance / 900
+    const h = tall.stocks(months)
     const tower = (x0: number, y0: number, x1: number, y1: number, t: number, c: number) => {
       box(g, x0, y0, x1, y1, t, c)
       for (let z = 4; z < t - 2; z += 5) { faceL(g, y1, x0 + 0.12, x1 - 0.12, z, z + 2.4, 0xc8f6ff); faceR(g, x1, y0 + 0.12, y1 - 0.12, z, z + 2.4, 0x5fb4dc) }
@@ -217,6 +221,19 @@ export class Scene {
     tower(12.7, 3.6, 14.1, 5.1, h, 0x2f7fd0)
     this.place(this.bro, 13.4, 4.4, h)
     this.bro.zIndex = 15.7
+  }
+
+  /** Dadi's steel almirah, scaled up to the size of her trust issues. */
+  private drawVault(months: number) {
+    const g = this.vault.clear()
+    const h = tall.vault(months)
+    box(g, 5, 3.8, 7.4, 5.2, h, 0x7f8fb0)
+    faceL(g, 5.2, 5.15, 6.12, 2, h - 2, 0x9aabcc); faceL(g, 5.2, 6.28, 7.25, 2, h - 2, 0x9aabcc)
+    const p = iso(6.05, 5.2, h / 2)
+    g.circle(p.x, p.y, 3).fill(0xffd23f).circle(p.x, p.y, 1).fill(0x7a4a24)
+    box(g, 4.9, 3.7, 7.5, 5.3, 2, 0xffd23f, h)
+    this.place(this.dadi, 6.2, 4.6, h + 2)
+    this.dadi.zIndex = 8.6
   }
 
   private drawWall(g: Graphics, y: number, cover: number) {
@@ -278,6 +295,7 @@ export class Scene {
     this.t += dt
     const t = this.t
     this.aunty.pivot.y = Math.sin(t * 5) > 0.6 ? 1 : 0
+    this.dadi.pivot.y = Math.sin(t * 1.3) > 0.9 ? 1 : 0
     this.bro.pivot.y = Math.sin(t * 9) > 0 ? 1 : 0
     // the auto stays home at night; the cow does as it pleases
     this.auto.visible = this.night < 0.5

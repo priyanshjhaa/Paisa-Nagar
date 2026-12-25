@@ -2,7 +2,7 @@ import { Container, Sprite } from 'pixi.js'
 import { iso, type P } from './iso'
 import { people } from './sprites'
 
-export type Post = 'chowk' | 'wall' | 'sip' | 'stocks' | 'epf' | 'cannon'
+export type Post = 'chowk' | 'wall' | 'sip' | 'stocks' | 'epf' | 'vault' | 'cannon'
 type Area = { x0: number; y0: number; x1: number; y1: number }
 
 export const AREAS: Record<Post, Area> = {
@@ -11,6 +11,7 @@ export const AREAS: Record<Post, Area> = {
   sip: { x0: 5.4, y0: 11.8, x1: 8, y1: 16 },
   stocks: { x0: 11.2, y0: 5.6, x1: 14.4, y1: 7.8 },
   epf: { x0: 1.2, y0: 6.3, x1: 6.4, y1: 8.1 },
+  vault: { x0: 4.8, y0: 5.5, x1: 7.9, y1: 6.2 },
   cannon: { x0: 10.6, y0: 12.6, x1: 13.2, y1: 14.4 },
 }
 export const inArea = (a: Area): P => ({ x: a.x0 + Math.random() * (a.x1 - a.x0), y: a.y0 + Math.random() * (a.y1 - a.y0) })

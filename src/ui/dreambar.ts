@@ -17,7 +17,7 @@ export class DreamBar {
     this.el.hidden = false
     this.el.innerHTML = `
       <ol>${MONTHS.map((m, i) => `<li class="${i < run.index ? 'past' : i === run.index ? 'now' : ''}" ${i === run.index ? 'aria-current="step"' : ''}>${m}</li>`).join('')}</ol>
-      <dl>${row('', 'Chowk', t.chowk)}${row('', 'Wall', t.wall)}${row('', 'SIP', t.sip)}${row('', 'Stocks', t.stocks)}${row('', 'Loan', t.loan)}
+      <dl>${row('', 'Chowk', t.chowk)}${row('', 'Wall', t.wall)}${row('', 'SIP', t.sip)}${row('', 'Stocks', t.stocks)}${row('', 'Vault', t.vault)}${row('', 'Loan', t.loan)}
       ${row(t.card ? 'bad' : '', 'Card', t.card)}</dl>
       <p>The town falls if the card goes past ${rupees(CARD_LIMIT)}.</p>`
   }

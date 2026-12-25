@@ -93,7 +93,7 @@ export class DreamRun {
     this.rent = this.bill('rent')
   }
 
-  private bill(id: string) { return this.month.bills.find((b) => b.id === id)?.amount ?? 0 }
+  private bill(id: string) { return this.month.bills.filter((b) => b.id === id).reduce((s, b) => s + b.amount, 0) }
   get regularBills() {
     return this.rent + this.month.bills.filter((b) => b.expected && b.id !== 'emi' && b.id !== 'rent').reduce((s, b) => s + b.amount, 0)
   }
@@ -102,11 +102,11 @@ export class DreamRun {
   /** Cash first, then investments sold in a hurry, then the credit card. EPF stays locked. */
   private pay(amount: number) {
     let left = amount
-    for (const k of ['chowk', 'wall', 'stocks', 'sip'] as const) {
+    for (const k of ['chowk', 'wall', 'stocks', 'sip', 'vault'] as const) {
       const take = Math.min(this.town[k], left)
       this.town[k] -= take
       left -= take
-      if (k === 'stocks' || k === 'sip') this.forcedSales += take
+      if (k !== 'chowk' && k !== 'wall') this.forcedSales += take
     }
     this.town.card += left
   }
@@ -116,8 +116,9 @@ export class DreamRun {
     const t = this.town
     if (cost <= t.chowk) return 'Paid from the Chowk'
     if (cost <= t.chowk + t.wall) return 'Breaks into the Wall'
-    if (cost <= t.chowk + t.wall + t.stocks + t.sip) return 'Forces you to sell investments'
-    const card = t.card + cost - t.chowk - t.wall - t.stocks - t.sip
+    const all = t.chowk + t.wall + t.stocks + t.sip + t.vault
+    if (cost <= all) return 'Forces you to sell investments'
+    const card = t.card + cost - all
     return card > CARD_LIMIT ? 'Blows past your card limit' : 'Lands on the credit card'
   }
 
@@ -159,14 +160,15 @@ export class DreamRun {
     const gSip = Math.round(t.sip * y.sip[i])
     const gStocks = Math.round(t.stocks * y.stocks[i])
     const gEpf = Math.round((t.epf * m.epfAnnualRate) / 12)
-    t.sip += gSip; t.stocks += gStocks; t.epf += gEpf
-    f.growth += gSip + gStocks + gEpf
+    const gVault = Math.round(t.vault * m.vaultReturn)
+    t.sip += gSip; t.stocks += gStocks; t.epf += gEpf; t.vault += gVault
+    f.growth += gSip + gStocks + gEpf + gVault
 
     let salary = 0
     if (this.jobless > 0) this.jobless--
     else {
       salary = Math.round(this.salaryNow * this.nextPay)
-      const epf = Math.round(m.epfContribution * (salary / m.salary))
+      const epf = m.salary > 0 ? Math.round(m.epfContribution * (salary / m.salary)) : 0
       this.nextPay = 1
       t.chowk += salary; t.epf += epf
       f.salary += salary; f.epf += epf

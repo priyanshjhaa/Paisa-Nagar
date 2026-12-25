@@ -1,0 +1,32 @@
+import { parseSave, type Save } from './books'
+
+const KEY = 'paisa-nagar'
+const BACKED_UP = 'paisa-nagar-backed-up'
+
+export type Loaded = { save: Save | null; problem?: string }
+
+export function load(box: Storage = localStorage): Loaded {
+  const raw = box.getItem(KEY)
+  if (!raw) return { save: null }
+  try {
+    return { save: parseSave(JSON.parse(raw)) }
+  } catch {
+    // Never overwrite something we could not read.
+    box.setItem(`${KEY}-unreadable`, raw)
+    return { save: null, problem: 'Your saved town could not be read. An untouched copy is still in this browser. If you have a backup file, restore it.' }
+  }
+}
+export const store = (s: Save, box: Storage = localStorage) => box.setItem(KEY, JSON.stringify(s))
+export function erase(box: Storage = localStorage) {
+  for (const k of [KEY, BACKED_UP, `${KEY}-unreadable`]) box.removeItem(k)
+}
+export const isOurs = (key: string | null) => key === KEY || key === null
+
+export const toBackup = (s: Save) => JSON.stringify(s, null, 2)
+export function fromBackup(text: string): Save {
+  let raw: unknown
+  try { raw = JSON.parse(text) } catch { throw new Error('That file is not a Paisa Nagar backup.') }
+  return parseSave(raw)
+}
+export const lastBackup = (box: Storage = localStorage) => box.getItem(BACKED_UP)
+export const markBackup = (day: string, box: Storage = localStorage) => box.setItem(BACKED_UP, day)

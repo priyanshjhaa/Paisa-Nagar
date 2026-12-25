@@ -1,5 +1,5 @@
 import type { Allocation } from '../engine/types'
-import { rupees } from '../engine/format'
+import { parseRupees, plain, rupees } from '../engine/format'
 
 export type Slot = keyof Allocation
 const ROWS: { slot: Slot; name: string; what: string }[] = [
@@ -16,21 +16,23 @@ export interface HudState {
   forecast: number
   citizen: number
   canAdd: (s: Slot) => boolean
+  /** true when the amounts are what the player really did */
+  real: boolean
 }
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!
 
 export class Hud {
-  constructor(onChange: (s: Slot, dir: 1 | -1) => void, onNight: () => void, onSpeed: () => void) {
+  constructor(onChange: (s: Slot, dir: 1 | -1) => void, onSet: (s: Slot, amount: number | null) => void, onNight: () => void, onSpeed: () => void, onLeave: () => void) {
     $('#ui').innerHTML = `
       <header class="board"><b lang="hi">पैसा नगर</b><span>Paisa Nagar</span></header>
       <div class="worth"><span>Net worth</span><b id="worth"></b><small id="phase" role="status"></small></div>
       <section class="posts" aria-label="Send citizens to work" hidden>
-        <h2>Send citizens to work</h2>
+        <h2 id="ask"></h2>
         ${ROWS.map((r) => `<div class="row ${r.slot}">
           <div class="who"><b>${r.name}</b><span>${r.what}</span><small id="note-${r.slot}"></small></div>
           <button data-slot="${r.slot}" data-dir="-1" aria-label="Take a citizen back from ${r.name}">−</button>
-          <output id="sent-${r.slot}"></output>
+          <input id="sent-${r.slot}" inputmode="decimal" autocomplete="off" aria-label="Exact amount for ${r.name}">
           <button data-slot="${r.slot}" data-dir="1" aria-label="Send a citizen to ${r.name}">+</button>
         </div>`).join('')}
         <p id="scale"></p>
@@ -41,6 +43,7 @@ export class Hud {
         <p id="hint"></p>
         <button id="night" class="go">Let night fall</button>
       </section>
+      <button id="menu" class="speed left" hidden>Leave this month</button>
       <button id="speed" class="speed" hidden aria-pressed="false">Fast forward</button>`
 
     // Hold to keep sending. Keyboard presses arrive as clicks with detail 0.
@@ -57,13 +60,15 @@ export class Hud {
       for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, stop)
       b.addEventListener('click', (e) => { if (e.detail === 0) fire() })
     }
+    for (const { slot } of ROWS) $<HTMLInputElement>(`#sent-${slot}`).addEventListener('change', (e) => onSet(slot, parseRupees((e.target as HTMLInputElement).value)))
     $('#night').addEventListener('click', onNight)
     $('#speed').addEventListener('click', onSpeed)
+    $('#menu').addEventListener('click', onLeave)
   }
 
   worth(n: number) { $('#worth').textContent = rupees(n) }
   phase(t: string) { $('#phase').textContent = t }
-  planning(on: boolean) { $('.posts').hidden = $('.chowk').hidden = !on }
+  planning(on: boolean) { $('.posts').hidden = $('.chowk').hidden = $('#menu').hidden = !on }
   speed(shown: boolean, fast: boolean) {
     $('#speed').hidden = !shown
     $('#speed').setAttribute('aria-pressed', String(fast))
@@ -71,18 +76,20 @@ export class Hud {
 
   render(s: HudState) {
     for (const { slot } of ROWS) {
-      $(`#sent-${slot}`).textContent = rupees(s.sent[slot])
+      $<HTMLInputElement>(`#sent-${slot}`).value = plain(s.sent[slot])
       $(`#note-${slot}`).textContent = s.notes[slot]
       $<HTMLButtonElement>(`[data-slot=${slot}][data-dir="-1"]`).disabled = s.sent[slot] === 0
       $<HTMLButtonElement>(`[data-slot=${slot}][data-dir="1"]`).disabled = !s.canAdd(slot)
     }
-    $('#scale').textContent = `1 citizen = ${rupees(s.citizen)}. Hold + to send a crowd.`
+    $('#ask').textContent = s.real ? 'Where did your money go?' : 'Send citizens to work'
+    $('#scale').textContent = `1 citizen = ${rupees(s.citizen)}. Hold + for a crowd, or type an exact amount.`
     $('#chowk').textContent = rupees(s.chowk)
     const short = s.forecast - s.chowk
-    $('#meter').style.width = `${Math.min(100, (s.chowk / s.forecast) * 100)}%`
+    $('#meter').style.width = `${s.forecast ? Math.min(100, (s.chowk / s.forecast) * 100) : 100}%`
     $('.chowk').classList.toggle('short', short > 0)
+    const bills = s.real ? `Bills came to ${rupees(s.forecast)}` : `Scouts expect ${rupees(s.forecast)} in bills`
     $('#hint').textContent = short > 0
-      ? `Scouts expect ${rupees(s.forecast)} in bills. You are ${rupees(short)} short, so monsters will hit the Wall.`
-      : `Scouts expect ${rupees(s.forecast)} in bills, leaving ${rupees(-short)} spare. Scouts have been wrong before.`
+      ? `${bills}. You are ${rupees(short)} short, so monsters will hit the Wall.`
+      : `${bills}, leaving ${rupees(-short)} spare.${s.real ? '' : ' Scouts have been wrong before.'}`
   }
 }

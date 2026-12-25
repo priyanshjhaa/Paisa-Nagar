@@ -19,6 +19,9 @@ export function writePaper(r: MonthResult): Paper {
   const surprise = surprises.reduce((s, x) => s + x.paid, 0)
   const cover = monthsOfCover(closing.wall, month).toFixed(1)
   const invested = a.sip + a.stocks
+  // Headlines judge amounts against this salary, not a fixed number.
+  const big = Math.max(1000, month.salary * 0.1)
+  const wedding = surprises.some((x) => /wedding|baraat|shaadi/i.test(x.bill.name))
 
   let headline: string
   let deck: string
@@ -26,15 +29,15 @@ export function writePaper(r: MonthResult): Paper {
     headline = 'Mayor Swipes Card, Hopes Nobody Noticed'
     deck = `The Chowk and the Wall both ran dry. ${rupees(closing.card)} went on credit.`
   } else if (fromWall > 0) {
-    headline = 'Wall Breached! Mayor Blames Wedding Season'
+    headline = `Wall Breached! Mayor Blames ${wedding ? 'Wedding Season' : 'Everyone Else'}`
     deck = `Monsters found an empty Chowk and took ${rupees(fromWall)} from the emergency fund.`
-  } else if (a.prepay >= 10000) {
+  } else if (a.prepay >= big) {
     headline = 'EMI-zilla Seen Limping, Asks for a Chair'
     deck = `${rupees(a.prepay)} of cannon fire landed on the loan itself.`
-  } else if (closing.chowk >= 15000) {
+  } else if (closing.chowk >= big * 1.7) {
     headline = 'Citizens Found Napping at Chowk; Rat Delighted'
     deck = `${rupees(closing.chowk)} survived the night with nothing to do.`
-  } else if (invested >= 10000) {
+  } else if (invested >= big) {
     headline = 'SIP Aunty Adds Another Floor, Refuses Interview'
     deck = `${rupees(invested)} went into investments and every bill was still paid.`
   } else {
@@ -45,8 +48,8 @@ export function writePaper(r: MonthResult): Paper {
   const stories: Paper['stories'] = []
   if (surprise > 0)
     stories.push({
-      title: 'Scouts "Did Not See Baraat Coming"',
-      body: `A cousin's wedding cost ${rupees(surprise)} that was in nobody's forecast. The band played on.`,
+      title: `Scouts "Did Not See ${wedding ? 'Baraat' : 'It'} Coming"`,
+      body: `${surprises.map((x) => x.bill.name).join(', ')} cost ${rupees(surprise)} that was in nobody's forecast.${wedding ? ' The band played on.' : ''}`,
     })
   if (a.prepay > 0)
     stories.push({
@@ -56,10 +59,21 @@ export function writePaper(r: MonthResult): Paper {
           ? ` and ends the loan ${r.prepay.monthsSaved} month${r.prepay.monthsSaved > 1 ? 's' : ''} sooner.`
           : '.'),
     })
-  stories.push({
-    title: g.stocks < 0 ? 'Stock Bro Crying at Chai Stall' : 'Stock Bro Buys Everyone Chai',
-    body: `Bull Towers moved ${signed(g.stocks)} this month. SIP Niwas moved ${signed(g.sip)}. EPF Uncle earned ${signed(g.epf)} and would like you to know he did it sitting down.`,
-  })
+  if (r.unexplained !== 0)
+    stories.push(r.unexplained < 0
+      ? { title: 'Money Missing; Cow Questioned', body: `${rupees(-r.unexplained)} left town without telling anyone. Small spends usually turn out to be the culprit.` }
+      : { title: 'Mystery Money Found', body: `${rupees(r.unexplained)} more than the books expected. The mayor is not asking questions.` })
+  const moved = [
+    closing.stocks > 0 || g.stocks ? `Bull Towers moved ${signed(g.stocks)} this month.` : '',
+    closing.sip > 0 || g.sip ? `SIP Niwas moved ${signed(g.sip)}.` : '',
+    g.vault ? `Gold Dadi's vault moved ${signed(g.vault)}.` : '',
+    g.epf > 0 ? `EPF Uncle earned ${signed(g.epf)} and would like you to know he did it sitting down.` : '',
+  ].filter(Boolean)
+  if (moved.length)
+    stories.push({
+      title: g.stocks < 0 ? 'Stock Bro Crying at Chai Stall' : g.stocks > 0 ? 'Stock Bro Buys Everyone Chai' : 'Quiet Day at the Exchange',
+      body: moved.join(' '),
+    })
   stories.push({
     title: 'Wall Inspection',
     body: `The emergency fund covers ${cover} months of bills. ${Number(cover) < 3 ? 'The inspector sighed for a long time.' : 'The inspector knocked twice and nodded.'}`,
@@ -67,7 +81,7 @@ export function writePaper(r: MonthResult): Paper {
   if (closing.chowk > 0)
     stories.push({
       title: 'Rat Watch',
-      body: `Prices rose, so the ${rupees(closing.chowk)} idling at the Chowk buys about ${rupees(r.idleErosion)} less than last month. The balance itself has not changed.`,
+      body: `At ${Math.round(month.inflationAnnualRate * 100)}% yearly inflation, the ${rupees(closing.chowk)} idling at the Chowk buys about ${rupees(r.idleErosion)} less than last month. The balance itself has not changed.`,
     })
   if (delivery)
     stories.push({
@@ -82,7 +96,8 @@ export function writePaper(r: MonthResult): Paper {
       { label: 'EPF contribution', amount: month.epfContribution },
       { label: 'Bills and spending', amount: -r.spending },
       { label: 'Loan interest', amount: -r.loanInterest },
-      { label: 'Investment and EPF growth', amount: g.sip + g.stocks + g.epf },
+      { label: 'Investment and EPF growth', amount: g.sip + g.stocks + g.epf + g.vault },
+      ...(r.unexplained ? [{ label: 'Unexplained', amount: r.unexplained }] : []),
     ],
     opening: netWorth(r.opening),
     closing: netWorth(closing),

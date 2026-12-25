@@ -4,12 +4,22 @@ export interface Town {
   wall: number // emergency fund
   sip: number // mutual funds
   stocks: number
-  epf: number
+  epf: number // EPF, PPF, NPS: locked for later
+  vault: number // gold, FDs and anything else you own
   loan: number // outstanding principal
   card: number // unpaid credit card balance
 }
 
-export type BillId = 'rent' | 'delivery' | 'groceries' | 'power' | 'wedding' | 'emi'
+export type BillId = 'rent' | 'delivery' | 'groceries' | 'power' | 'other' | 'wedding' | 'emi'
+
+export interface Loan {
+  id: string
+  name: string
+  balance: number
+  /** yearly, e.g. 0.105 */
+  rate: number
+  emi: number
+}
 
 export interface Bill {
   id: BillId
@@ -27,9 +37,12 @@ export interface Month {
   bills: Bill[]
   sipReturn: number // for this month, e.g. 0.01
   stocksReturn: number
+  vaultReturn: number
   epfAnnualRate: number
   loanAnnualRate: number
   inflationAnnualRate: number
+  /** Real towns can owe several lenders. Without this, the loan is treated as one. */
+  loans?: Loan[]
 }
 
 export interface Allocation {
@@ -57,7 +70,11 @@ export interface MonthResult {
   spending: number
   loanInterest: number
   loanPrincipal: number
-  growth: { sip: number; stocks: number; epf: number }
+  growth: { sip: number; stocks: number; epf: number; vault: number }
+  /** Bank and card balances that did not match the books. Only real towns have these. */
+  unexplained: number
+  /** Each loan after this month, when the month listed them. */
+  loans?: Loan[]
   /** purchasing power lost by idle cash. Informational: never deducted. */
   idleErosion: number
   prepay: { monthsSaved: number; interestSaved: number }

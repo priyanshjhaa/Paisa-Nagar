@@ -1,35 +1,42 @@
 import { Container, Graphics } from 'pixi.js'
-import { rupees, signed } from '../engine/format'
+import { checkBalances, closeMonth, dreamMonth, expectAccounts, monthFrom, townFrom, usual, type Save } from '../engine/books'
+import { monthLabel, rupees, signed } from '../engine/format'
 import { citizenValue, expectedBills, monthsOfCover, netWorth, resolveMonth } from '../engine/month'
 import { writePaper } from '../engine/paper'
 import { sampleMonth, sampleTown } from '../engine/sample'
-import type { Allocation, Attack, BillId, Town } from '../engine/types'
-import { intro, newspaper } from '../ui/dialogs'
+import { isOurs, load, store } from '../engine/store'
+import type { Allocation, Attack, BillId, Month, MonthResult, Town } from '../engine/types'
+import { alertBox, backupRoom, balanceCheck, ledgerBook, monthForm, townHall } from '../ui/books'
+import { menu, newspaper } from '../ui/dialogs'
 import { Hud, type Slot } from '../ui/hud'
 import { Labels } from '../ui/labels'
 import { Clock, ease, lerp } from './clock'
 import { DreamTown } from './dreamtown'
 import { AREAS, Crowd, type Post } from './crowd'
 import { iso, type P } from './iso'
-import { LINES, makeMonster } from './monsters'
-import { Scene } from './scene'
+import { LINES, makeMonster, SURPRISE } from './monsters'
+import { Scene, tall } from './scene'
 import { rat } from './sprites'
 
 const POST: Record<Slot, Post> = { wall: 'wall', sip: 'sip', stocks: 'stocks', prepay: 'cannon' }
 const nobody = (): Allocation => ({ wall: 0, sip: 0, stocks: 0, prepay: 0 })
-const month = sampleMonth
 
 export class Game {
   scene = new Scene()
   clock = new Clock()
   crowd = new Crowd(this.scene.things)
   labels = new Labels((p) => this.scene.toScreen(p))
-  hud = new Hud((s, d) => this.assign(s, d), () => this.nightfall?.(), () => this.toggleSpeed())
+  hud = new Hud((s, d) => this.assign(s, d), (s, n) => this.setAmount(s, n), () => this.dayOver?.(true), () => this.toggleSpeed(), () => this.dayOver?.(false))
   /** What the town looks like right now. The engine decides what it becomes. */
   private town: Town = { ...sampleTown }
+  private opening: Town = { ...sampleTown }
+  private month: Month = sampleMonth
+  private real = false
+  private save: Save | null = null
+  private tags: Partial<Record<Post, HTMLElement>> = {}
   private sent = nobody()
   private planning = false
-  private nightfall?: () => void
+  private dayOver?: (played: boolean) => void
   private unit = citizenValue(sampleTown)
   private quipAt = 0
 
@@ -44,24 +51,80 @@ export class Game {
     })
     this.signs()
     this.quips()
-    this.stage(sampleTown)
+    const { save, problem } = load()
+    this.save = save
+    this.home()
     await document.fonts.ready
-    const dream = new DreamTown(this, month)
-    let mode = await intro()
-    let from = sampleTown
+    // If the town changes in another tab, start again from what was saved there.
+    addEventListener('storage', (e) => { if (isOurs(e.key)) location.reload() })
+    if (problem) await alertBox('Something is wrong with your save', problem)
+
+    const dream = new DreamTown(this)
     for (;;) {
-      if (mode === 'dream') {
-        await dream.play(from)
-        mode = 'real'
-      } else {
-        this.stage(sampleTown)
-        await this.payday()
-        await this.plan()
-        const result = await this.night()
-        mode = await newspaper(writePaper(result), month.label)
-        from = result.closing
+      this.home()
+      const go = await menu(this.save)
+      if (go === 'sample') await this.demo(dream)
+      else if (go === 'real' && this.save) await this.play(this.save, dream)
+      else if (go === 'dream') await (this.save ? dream.play(townFrom(this.save), dreamMonth(this.save)) : dream.play(sampleTown, sampleMonth))
+      else if (go === 'hall') await this.keep(await townHall(this.save))
+      else if (go === 'ledger' && this.save) await this.keep(await ledgerBook(this.save))
+      else if (go === 'backup') {
+        const done = await backupRoom(this.save)
+        if (done === 'erased') this.save = null
+        else await this.keep(done)
       }
     }
+  }
+
+  /** Shows whichever town is yours behind the menu. */
+  private home() {
+    this.real = !!this.save
+    if (this.save) this.stage(townFrom(this.save), monthFrom(this.save, usual(this.save)))
+    else this.stage(sampleTown, sampleMonth)
+    this.hud.phase(this.save ? `Next up: ${monthLabel(this.save.nextMonth)}` : 'Made-up numbers')
+  }
+
+  private async keep(next: Save | null) {
+    if (!next) return
+    this.save = next
+    try {
+      store(next)
+      void navigator.storage?.persist?.()
+    } catch {
+      await alertBox('Could not save', 'This browser refused to store your town. It will be lost when you close the page, so download a backup now from the menu.')
+    }
+  }
+
+  private async demo(dream: DreamTown) {
+    for (;;) {
+      this.real = false
+      this.stage(sampleTown, sampleMonth)
+      await this.payday()
+      if (!(await this.plan())) return
+      const result = await this.night(async (r) => r)
+      const next = await newspaper(writePaper(result), this.month.label, false)
+      if (next === 'again') continue
+      if (next === 'dream') await dream.play(result.closing, sampleMonth)
+      return
+    }
+  }
+
+  /** One real month. Nothing is saved until the balances are checked. */
+  private async play(save: Save, dream: DreamTown) {
+    const actual = await monthForm(save)
+    if (!actual) return
+    this.real = true
+    this.stage(townFrom(save), monthFrom(save, actual))
+    await this.payday()
+    if (!(await this.plan())) return
+    const label = this.month.label
+    const result = await this.night(async (r) => {
+      const { accounts, card } = await balanceCheck(expectAccounts(save.accounts, r.closing), r, label)
+      const checked = checkBalances(r, accounts, card)
+      await this.keep(closeMonth(save, checked, accounts, writePaper(checked).headline))
+      return checked
+    })
+    if (await newspaper(writePaper(result), label, true) === 'dream') await dream.play(townFrom(this.save!), dreamMonth(this.save!))
   }
 
   /** Lets one of the three locals comment. */
@@ -76,12 +139,17 @@ export class Game {
   }
 
   private signs() {
-    const sign = (t: string, x: number, y: number, z: () => number) => this.labels.pin('sign', t, () => iso(x, y, z()))
-    sign('EPF Bhavan', 2.8, 5, () => 56)
-    sign('SIP Niwas', 3.4, 13.1, () => 34 + this.scene.heights.sip / 2400)
-    sign('Bull Towers', 13.2, 4.4, () => 58 + this.scene.heights.stocks / 900)
-    sign('The Wall', 15.7, 16, () => 14 + this.scene.heights.wallCover * 13)
-    sign('Chowk', 7.4, 7.4, () => 14)
+    const sign = (post: Post, t: string, x: number, y: number, z: () => number) => {
+      const el = this.labels.pin('sign', t, () => iso(x, y, z()))
+      this.tags[post] = el.appendChild(document.createElement('small'))
+    }
+    const h = () => this.scene.heights
+    sign('epf', 'EPF Bhavan', 2.4, 5, () => 58)
+    sign('vault', "Dadi's Tijori", 6.2, 4.6, () => 38 + tall.vault(h().vault))
+    sign('sip', 'SIP Niwas', 3.4, 13.1, () => 24 + tall.sip(h().sip))
+    sign('stocks', 'Bull Towers', 13.2, 4.4, () => 42 + tall.stocks(h().stocks))
+    sign('wall', 'The Wall', 15.7, 16, () => 14 + h().wallCover * 13)
+    sign('chowk', 'Chowk', 7.4, 7.4, () => 8)
   }
 
   private quips() {
@@ -97,11 +165,15 @@ export class Game {
     }
     talk(this.scene.uncle, 34, () => ['In my day we saved 40%.', 'Come back when I am 58.', '8.25%. Every year. Sitting.', 'Who is touching my corpus?'])
     talk(this.scene.aunty, 34, () => ['One brick a month, beta.', 'Market is down? More bricks.', 'I do not check the price. I check the date.'])
+    talk(this.scene.dadi, 32, () => ['Banks close. Gold does not.', 'I sleep on the key.', 'In 1971 this was ₹200.', 'Touch it and see.'])
     talk(this.scene.bro, 34, () => ['Bro, trust me bro.', 'It is not a loss until you sell!', 'I have a very good feeling.'])
   }
 
   private redraw() {
-    this.scene.setHeights({ sip: this.town.sip, stocks: this.town.stocks, wallCover: monthsOfCover(this.town.wall, month) })
+    const yard = expectedBills(this.month) || this.month.salary || 50000
+    const t = this.town
+    this.scene.setHeights({ sip: t.sip / yard, stocks: t.stocks / yard, vault: t.vault / yard, wallCover: Math.min(8, monthsOfCover(t.wall, this.month)) })
+    for (const [post, el] of Object.entries(this.tags)) el.textContent = rupees(t[post as keyof Town])
     this.hud.worth(netWorth(this.town))
   }
   private heads = (n: number) => Math.round(n / this.unit)
@@ -110,13 +182,16 @@ export class Game {
   show(town: Town) {
     this.town = { ...town }
     this.redraw()
-    for (const p of ['chowk', 'wall', 'sip', 'stocks', 'epf'] as const) this.crowd.setCount(p, this.heads(town[p]))
+    for (const p of ['chowk', 'wall', 'sip', 'stocks', 'epf', 'vault'] as const) this.crowd.setCount(p, this.heads(town[p]))
   }
 
   /** Clears the stage and starts again from the given town. */
-  stage(town: Town) {
+  stage(town: Town, month: Month) {
+    this.month = month
+    this.opening = { ...town }
     this.sent = nobody()
-    this.unit = citizenValue(town)
+    this.unit = citizenValue({ ...town, chowk: town.chowk + month.salary })
+    document.body.classList.remove('night')
     this.crowd.clear()
     this.clock.speed = 1
     this.hud.speed(false, false)
@@ -127,25 +202,30 @@ export class Game {
   }
 
   private async payday() {
+    const { month } = this
     this.hud.phase(`Payday, ${month.label}`)
     this.hud.speed(true, this.clock.speed > 1)
-    await this.clock.tween(2.4, (k) => this.scene.setTrain(lerp(20, 3, 1 - (1 - k) ** 2)))
-    this.labels.pop(`Salary ${signed(month.salary)}`, iso(6, 2.4, 34), 'gain')
-
-    const n = this.heads(month.salary)
-    for (let i = 0; i < n; i++) {
-      this.crowd.add('chowk', 1, { x: 3.4 + (i % 8), y: 2.4 }, [{ x: 9, y: 3 }, { x: 9, y: 6.5 }])
-      await this.clock.wait(0.05)
-    }
+    if (month.salary > 0) {
+      await this.clock.tween(2.4, (k) => this.scene.setTrain(lerp(20, 3, 1 - (1 - k) ** 2)))
+      this.labels.pop(`Salary ${signed(month.salary)}`, iso(6, 2.4, 34), 'gain')
+      const n = this.heads(month.salary)
+      const each = Math.ceil(n / 45)
+      for (let i = 0; i < n; i += each) {
+        this.crowd.add('chowk', Math.min(each, n - i), { x: 3.4 + ((i / each) % 8), y: 2.4 }, [{ x: 9, y: 3 }, { x: 9, y: 6.5 }])
+        await this.clock.wait(0.05)
+      }
+    } else this.labels.pop('No train this month', iso(6, 2.4, 34))
     this.town.chowk += month.salary
     this.redraw()
     await this.clock.wait(0.5)
-    this.crowd.add('epf', this.heads(this.town.epf + month.epfContribution) - this.heads(this.town.epf), { x: 3.4, y: 2.4 }, [{ x: 0.6, y: 3.6 }, { x: 0.7, y: 6.4 }])
-    this.town.epf += month.epfContribution
-    this.redraw()
-    this.labels.pop(`EPF ${signed(month.epfContribution)}`, iso(2.8, 5, 46), 'gain')
-    this.labels.say('These ones are mine. See you at 58.', () => ({ x: this.scene.uncle.x, y: this.scene.uncle.y - 34 }), 3200)
-    void this.clock.tween(2.6, (k) => this.scene.setTrain(lerp(3, -12, k * k)))
+    if (month.epfContribution > 0) {
+      this.crowd.add('epf', this.heads(this.town.epf + month.epfContribution) - this.heads(this.town.epf), { x: 3.4, y: 2.4 }, [{ x: 0.6, y: 3.6 }, { x: 0.7, y: 6.4 }])
+      this.town.epf += month.epfContribution
+      this.redraw()
+      this.labels.pop(`EPF ${signed(month.epfContribution)}`, iso(2.8, 5, 46), 'gain')
+      this.speak('uncle', 'These ones are mine. See you at 58.')
+    }
+    if (month.salary > 0) void this.clock.tween(2.6, (k) => this.scene.setTrain(lerp(3, -12, k * k)))
     await this.clock.wait(1)
   }
 
@@ -153,14 +233,23 @@ export class Game {
     this.town.chowk >= this.unit && (s !== 'prepay' || this.town.loan - this.sent.prepay >= this.unit)
 
   private assign(s: Slot, dir: 1 | -1) {
-    if (!this.planning || (dir > 0 ? !this.canAdd(s) : this.sent[s] === 0)) return
-    const amt = this.unit * dir
-    this.sent[s] += amt
-    this.town.chowk -= amt
+    if (dir > 0 && !this.canAdd(s)) return
+    this.setAmount(s, Math.max(0, this.sent[s] + this.unit * dir))
+  }
+
+  /** Sets an exact amount, capped by the cash at the Chowk and the size of the loan. */
+  private setAmount(s: Slot, amount: number | null) {
+    if (!this.planning) return
+    const had = this.sent[s]
+    const want = Math.min(amount ?? had, had + this.town.chowk, s === 'prepay' ? this.town.loan : Infinity)
+    const diff = want - had
+    this.sent[s] = want
+    this.town.chowk -= diff
     // Cannon money stays yours until it is fired at the loan.
-    if (s !== 'prepay') this.town[s] += amt
-    if (dir > 0) this.crowd.move('chowk', POST[s], 1)
-    else this.crowd.move(POST[s], 'chowk', 1)
+    if (s !== 'prepay') this.town[s] += diff
+    const walk = this.heads(want) - this.heads(had)
+    if (walk > 0) this.crowd.move('chowk', POST[s], walk)
+    else if (walk < 0) this.crowd.move(POST[s], 'chowk', -walk)
     this.redraw()
     this.renderPlan()
   }
@@ -170,32 +259,34 @@ export class Game {
     this.hud.render({
       sent: this.sent,
       chowk: this.town.chowk,
-      forecast: expectedBills(month),
+      forecast: this.month.bills.reduce((n, b) => n + (this.real || b.expected ? b.amount : 0), 0),
       citizen: this.unit,
       canAdd: this.canAdd,
+      real: this.real,
       notes: {
-        wall: `${rupees(this.town.wall)}, ${monthsOfCover(this.town.wall, month).toFixed(1)} months of bills`,
+        wall: `${rupees(this.town.wall)}, ${monthsOfCover(this.town.wall, this.month).toFixed(1)} months of bills`,
         sip: `${rupees(this.town.sip)} now`,
         stocks: `${rupees(this.town.stocks)} now`,
-        prepay: `${rupees(this.town.loan)} still owed`,
+        prepay: this.town.loan > 0 ? `${rupees(this.town.loan)} still owed` : 'No loan to shoot at',
       },
     })
   }
 
   private async plan() {
-    this.hud.phase('Day. Who goes where?')
+    this.hud.phase(`Day, ${this.month.label}`)
     this.clock.speed = 1
     this.hud.speed(false, false)
     this.planning = true
     this.hud.planning(true)
     this.renderPlan()
-    await new Promise<void>((r) => { this.nightfall = r })
-    this.nightfall = undefined
+    const played = await new Promise<boolean>((r) => { this.dayOver = r })
+    this.dayOver = undefined
     this.planning = false
     this.hud.planning(false)
+    return played
   }
 
-  monster(id: BillId, at: P) {
+  monster(id: BillId, at: P, poke = LINES[id].poke) {
     const m = makeMonster(id)
     this.scene.place(m, at.x, at.y)
     m.alpha = 0
@@ -207,7 +298,7 @@ export class Game {
     m.on('pointertap', () => {
       if (performance.now() < this.quipAt) return
       this.quipAt = performance.now() + 1300
-      const l = LINES[id].poke
+      const l = poke
       this.labels.say(l[Math.floor(Math.random() * l.length)], head, 1600)
     })
     let at0 = at
@@ -239,62 +330,74 @@ export class Game {
     dots.forEach(({ g }) => g.destroy())
   }
 
-  private async night() {
-    const result = resolveMonth(sampleTown, month, this.sent)
+  /** Plays the raid. `morning` can correct the result before growth is shown. */
+  private async night(morning: (r: MonthResult) => Promise<MonthResult>) {
+    const { opening } = this
+    const books = resolveMonth(opening, this.month, this.sent)
     this.hud.phase('Night. The bills are coming.')
     this.hud.speed(true, this.clock.speed > 1)
     const bg = document.body
     bg.classList.add('night')
     await this.clock.tween(1.6, (k) => this.scene.setNight(ease(k)))
 
-    const emi = result.attacks.find((a) => a.bill.id === 'emi')!
-    const boss = this.monster('emi', { x: 21.5, y: 15.4 })
-    const bar = this.labels.pin('boss', '', boss.head)
+    const emi = books.attacks.find((a) => a.bill.id === 'emi')
+    const boss = emi && this.monster('emi', { x: 21.5, y: 15.4 })
+    const bar = boss && this.labels.pin('boss', '', boss.head)
     const showLoan = () => {
-      bar.innerHTML = `EMI-zilla <b>${rupees(this.town.loan)}</b><i style="width:${(this.town.loan / sampleTown.loan) * 100}%"></i>`
+      if (bar) bar.innerHTML = `EMI-zilla <b>${rupees(this.town.loan)}</b><i style="width:${(this.town.loan / opening.loan) * 100}%"></i>`
     }
     showLoan()
-    await boss.walk({ x: 18.6, y: 15.4 }, 1.8)
-    if (this.sent.prepay > 0) await this.fire(boss.m, showLoan)
+    if (boss) {
+      await boss.walk({ x: 18.6, y: 15.4 }, 1.8)
+      if (this.sent.prepay > 0) await this.fire(boss.m, showLoan)
+    }
 
-    for (const a of result.attacks) if (a !== emi) {
-      const m = this.monster(a.bill.id, { x: 21.5, y: 9 })
+    for (const a of books.attacks) if (a !== emi) {
+      const lines = this.real && a.bill.id === 'wedding' ? SURPRISE : LINES[a.bill.id]
+      const m = this.monster(a.bill.id, { x: 21.5, y: 9 }, lines.poke)
       this.hud.phase(a.bill.expected ? `${a.bill.name} wants ${rupees(a.paid)}.` : `${a.bill.name}! The scouts missed this one.`)
-      this.labels.say(LINES[a.bill.id].arrive, m.head, 1700 / this.clock.speed + 400)
+      this.labels.say(lines.arrive, m.head, 1700 / this.clock.speed + 400)
       await m.walk({ x: 12.4, y: 9 }, 2)
       await this.raid(a, m)
-      this.labels.say(LINES[a.bill.id].leave, m.head, 1300 / this.clock.speed + 400)
+      this.labels.say(lines.leave, m.head, 1300 / this.clock.speed + 400)
       await m.walk({ x: 21.5, y: 9 }, 1.4)
       m.m.destroy({ children: true })
     }
 
-    this.hud.phase('Here comes the big one.')
-    this.labels.say(LINES.emi.arrive, () => ({ x: boss.head().x, y: boss.head().y - 24 }), 2000)
-    await boss.walk({ x: 18.6, y: 9 }, 0.8)
-    await boss.walk({ x: 12.8, y: 9 }, 1.8)
-    await this.raid(emi, boss)
-    this.town.loan = result.closing.loan
-    showLoan()
-    this.redraw()
-    this.labels.pop(`Loan ${signed(-result.loanPrincipal)}`, { x: boss.head().x, y: boss.head().y - 22 }, 'gain')
-    await this.clock.wait(1)
-    this.labels.say(LINES.emi.leave, () => ({ x: boss.head().x, y: boss.head().y - 24 }), 1700)
-    await boss.walk({ x: 21.5, y: 9 }, 2.1)
-    this.labels.unpin(bar)
-    boss.m.destroy({ children: true })
+    if (emi && boss && bar) {
+      const over = () => ({ x: boss.head().x, y: boss.head().y - 24 })
+      this.hud.phase('Here comes the big one.')
+      this.labels.say(LINES.emi.arrive, over, 2000)
+      await boss.walk({ x: 18.6, y: 9 }, 0.8)
+      await boss.walk({ x: 12.8, y: 9 }, 1.8)
+      await this.raid(emi, boss)
+      this.town.loan = books.closing.loan
+      showLoan()
+      this.redraw()
+      this.labels.pop(`Loan ${signed(-books.loanPrincipal)}`, over(), books.loanPrincipal < 0 ? 'loss' : 'gain')
+      await this.clock.wait(1)
+      const beaten = books.closing.loan === 0
+      this.labels.say(beaten ? 'It is over? But... we had something.' : LINES.emi.leave, over, 1700)
+      if (beaten) this.hud.phase('EMI-zilla is defeated!')
+      await boss.walk({ x: 21.5, y: 9 }, 2.1)
+      this.labels.unpin(bar)
+      boss.m.destroy({ children: true })
+    }
 
-    if (result.closing.chowk > 0) await this.ratWatch(result.idleErosion)
+    if (books.closing.chowk > 0) await this.ratWatch(books.idleErosion)
 
     this.hud.phase('Morning.')
     bg.classList.remove('night')
     await this.clock.tween(1.4, (k) => this.scene.setNight(1 - ease(k)))
+    const result = await morning(books)
     this.show(result.closing)
-    const kind = (n: number) => (n < 0 ? 'loss' : 'gain') as 'loss' | 'gain'
     const { growth: g } = result
-    this.labels.pop(signed(g.epf), iso(2.8, 5, 60), kind(g.epf))
-    this.labels.pop(signed(g.sip), iso(3.4, 13.1, 50), kind(g.sip))
-    this.labels.pop(signed(g.stocks), iso(13.2, 4.4, 84), kind(g.stocks))
-    this.labels.say(g.stocks < 0 ? 'It is a dip! It is only a dip!' : 'Told you bro!', () => ({ x: this.scene.bro.x, y: this.scene.bro.y - 34 }), 2400)
+    const grew = (n: number, x: number, y: number, z: number) => { if (n) this.labels.pop(signed(n), iso(x, y, z), n < 0 ? 'loss' : 'gain') }
+    grew(g.epf, 2.4, 5, 60)
+    grew(g.vault, 6.2, 4.6, 50)
+    grew(g.sip, 3.4, 13.1, 50)
+    grew(g.stocks, 13.2, 4.4, 84)
+    if (g.stocks) this.speak('bro', g.stocks < 0 ? 'It is a dip! It is only a dip!' : 'Told you bro!')
     await this.clock.wait(2.4)
     this.hud.speed(false, false)
     return result
@@ -303,7 +406,7 @@ export class Game {
   private async fire(target: Container, show: () => void) {
     this.hud.phase('Cannon! Straight at the loan.')
     const total = this.sent.prepay
-    const shots = Math.min(8, this.crowd.count('cannon'))
+    const shots = Math.max(1, Math.min(8, this.crowd.count('cannon')))
     const { cannon } = this.scene
     const before = this.town.loan
     for (let i = 0; i < shots; i++) {

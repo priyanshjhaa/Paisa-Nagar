@@ -51,6 +51,17 @@ const draw: Record<BillId, () => Container> = {
     g.poly([14, -40, 7, -30, 12, -30, 8, -20, 20, -33, 14, -33, 18, -40]).fill(0xffa51f)
     return g
   },
+  // a shopping bag that has been waiting for you
+  other: () => {
+    const g = new Graphics()
+    g.rect(-8, -5, 4, 5).rect(4, -5, 4, 5).fill(0x7a3b12)
+    g.poly([-14, -32, 14, -32, 17, -4, -17, -4]).fill(0xff8a2f).poly([4, -32, 14, -32, 17, -4, 6, -4]).fill(0xd9681a)
+    g.rect(-8, -42, 2, 11).rect(5, -42, 2, 11).rect(-8, -43, 15, 2).fill(0x7a3b12)
+    g.rect(-10, -26, 6, 6).rect(1, -26, 6, 6).fill(0xffffff).rect(-9, -25, 3, 4).rect(2, -25, 3, 4).fill(0x20101c)
+    g.rect(-11, -16, 21, 7).fill(0x20101c)
+    for (const x of [-10, -5, 0, 5]) g.poly([x, -16, x + 4, -16, x + 2, -12]).fill(0xffffff)
+    return g
+  },
   wedding: () => {
     const g = new Graphics()
     // the horse
@@ -97,6 +108,10 @@ export const LINES: Record<BillId, { arrive: string; leave: string; poke: string
   delivery: { arrive: 'Sir, 2 minutes away!', leave: 'Please rate us 5 stars!', poke: ['Sir, location is correct?', 'Extra chutney is ₹20.'] },
   groceries: { arrive: 'Prices went up. Cry.', leave: 'Now go chop my cousins.', poke: ['I have layers. All angry.', 'Try me. You will weep.'] },
   power: { arrive: 'Who left the geyser on?', leave: 'Bzzt. See you next month.', poke: ['AC at 16? Really?', 'Bzzt!'] },
+  other: { arrive: 'It was on sale!', leave: 'Return window: closed.', poke: ['Only 2 left in stock!', 'You deserved it. Probably.'] },
   wedding: { arrive: 'Surprise! You are invited!', leave: 'Four functions left!', poke: ['Dance first, talk later!', 'Only 800 people. Intimate.'] },
   emi: { arrive: 'It is the 5th. I am here.', leave: 'Same time next month.', poke: ['That tickled my interest.', 'I live here now.'] },
 }
+
+/** Real surprises are rarely weddings. */
+export const SURPRISE = { arrive: 'Surprise!', leave: 'Did not see that coming, did you?', poke: ['I was not in the budget.', 'Boo.'] }

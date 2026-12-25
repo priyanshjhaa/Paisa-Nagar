@@ -1,27 +1,10 @@
-import { rupees, signed } from '../engine/format'
+import { townFrom, type Save } from '../engine/books'
+import { monthKey, monthLabel, rupees, signed } from '../engine/format'
+import { netWorth } from '../engine/month'
 import { PLANS, PREMIUM, type DreamRun, type EventCard, type PlanId, type Setup, type Verdict } from '../engine/dream'
 import type { Paper } from '../engine/paper'
-
-/** Shows a dialog and resolves with the value of the button that closed it. */
-function open<T extends string>(cls: string, html: string, read?: (d: HTMLDialogElement) => void) {
-  const d = document.createElement('dialog')
-  d.className = cls
-  d.innerHTML = html
-  d.addEventListener('cancel', (e) => e.preventDefault())
-  document.body.append(d)
-  d.showModal()
-  d.scrollTop = 0 // focusing the button would otherwise skip the headline
-  return new Promise<T>((done) => {
-    d.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[value]')
-      if (!b) return
-      read?.(d)
-      d.close()
-      d.remove()
-      done(b.value as T)
-    })
-  })
-}
+import { backupNote } from './books'
+import { esc, open } from './open'
 
 const ledger = (caption: string, first: string, last: string, v: { opening: number; closing: number; ledger: { label: string; amount: number }[] }) => `
   <table>
@@ -31,26 +14,42 @@ const ledger = (caption: string, first: string, last: string, v: { opening: numb
     <tr class="total"><th scope="row">${last}</th><td>${rupees(v.closing)}</td></tr>
   </table>`
 
-export const intro = () => open<'real' | 'dream'>('intro', `
-  <h1 lang="hi">पैसा नगर</h1>
-  <p class="sub">You are the mayor. Your money lives here.</p>
-  <ol>
-    <li><b>Day</b> The salary train arrives. Send citizens to work.</li>
-    <li><b>Night</b> Your bills attack. They eat from the Chowk first, then smash the Wall.</li>
-    <li><b>Morning</b> The Paisa Times prints everything.</li>
-  </ol>
-  <button class="go" value="real">Blow the whistle</button>
-  <button class="alt" value="dream">Dream Town: survive a bad year</button>
-  <small>This town uses made-up numbers.</small>`)
+export type Go = 'real' | 'sample' | 'dream' | 'hall' | 'ledger' | 'backup'
 
-export const newspaper = (p: Paper, month: string) => open<'real' | 'dream'>('paper', `
+/** The front gate. What it offers depends on whether you have a town yet. */
+export const menu = (s: Save | null) => {
+  const top = '<h1 lang="hi">पैसा नगर</h1>'
+  if (!s) return open<Go>('intro', `${top}
+    <p class="sub">You are the mayor. Your money lives here.</p>
+    <ol>
+      <li><b>Day</b> The salary train arrives. Send your money to work.</li>
+      <li><b>Night</b> Your bills attack. They eat from the Chowk first, then smash the Wall.</li>
+      <li><b>Morning</b> The Paisa Times prints everything.</li>
+    </ol>
+    <button class="go" value="hall">Set up my town</button>
+    <button class="alt" value="sample">Try it with made-up numbers</button>
+    <button class="alt" value="dream">Dream Town: survive a bad year</button>
+    <button class="link" value="backup">Restore a backup</button>
+    <small>Your numbers never leave this browser.</small>`)
+  const early = s.nextMonth > monthKey(new Date())
+  return open<Go>('intro', `${top}
+    <p class="sub">Net worth ${rupees(netWorth(townFrom(s)))}</p>
+    ${early ? `<p>You are all caught up. ${monthLabel(s.nextMonth)} can be played once it begins.</p>` : `<button class="go" value="real">Play ${monthLabel(s.nextMonth)}</button>`}
+    <button class="alt" value="dream">Dream Town: survive a bad year</button>
+    <div class="two"><button class="alt" value="ledger">Ledger</button><button class="alt" value="hall">Town Hall</button></div>
+    <button class="link" value="backup">Backup and restore</button>
+    <button class="link" value="sample">Demo town</button>
+    <small>${backupNote()}</small>`)
+}
+
+export const newspaper = (p: Paper, month: string, real: boolean) => open<'again' | 'dream' | 'menu'>('paper', `
   <header><span>${month} edition</span><h1>The Paisa Times</h1><span>Price: one chai</span></header>
-  <h2>${p.headline}</h2>
-  <p class="deck">${p.deck}</p>
-  <div class="cols">${p.stories.map((s) => `<article><h3>${s.title}</h3><p>${s.body}</p></article>`).join('')}</div>
+  <h2>${esc(p.headline)}</h2>
+  <p class="deck">${esc(p.deck)}</p>
+  <div class="cols">${p.stories.map((s) => `<article><h3>${esc(s.title)}</h3><p>${esc(s.body)}</p></article>`).join('')}</div>
   ${ledger('The month in exact rupees', 'Net worth at the start', 'Net worth now', p)}
-  <div class="choices"><button class="go" value="dream">Dream about next year</button>
-  <button class="alt" value="real">Play this month again</button></div>`)
+  <div class="choices">${real ? '<button class="go" value="menu">Done</button>' : '<button class="go" value="menu">Main menu</button><button class="alt" value="again">Play this month again</button>'}
+  <button class="alt" value="dream">Dream about next year</button></div>`)
 
 export async function dreamSetup(previous: Setup) {
   const setup = { ...previous }
@@ -61,10 +60,10 @@ export async function dreamSetup(previous: Setup) {
       ${(Object.keys(PLANS) as PlanId[]).map((k) => `<label><input type="radio" name="plan" value="${k}" ${k === previous.plan ? 'checked' : ''}><span><b>${PLANS[k].name}</b>${PLANS[k].note}</span></label>`).join('')}
     </fieldset>
     <label class="cover"><input type="checkbox" name="cover" ${previous.insured ? 'checked' : ''}><span><b>Buy health cover</b>${rupees(PREMIUM)} a month</span></label>
-    <button class="go" value="sleep">Fall asleep</button>`, (d) => {
+    <button class="go" value="sleep">Fall asleep</button>`, { before: (_, d) => {
     setup.plan = d.querySelector<HTMLInputElement>('[name=plan]:checked')!.value as PlanId
     setup.insured = d.querySelector<HTMLInputElement>('[name=cover]')!.checked
-  })
+  } })
   return setup
 }
 

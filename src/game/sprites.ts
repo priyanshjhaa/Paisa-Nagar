@@ -59,3 +59,9 @@ export const scooter = texture([
   '.....rrr......', '....rrrrr.....', 'ooo..ssk......', 'ooo.rrrr......', 'ooo.rrrrss.k..', 'ooorrrr..skk..',
   'kkkkjjjj..rr..', 'rrrrrjjjrrrr..', '.rrrrrrrrrrrr.', '.kkk......kkk.', '.kwk......kwk.', '.kkk......kkk.',
 ], { r: '#ff4d3d', s: '#b87a4f', k: '#1a1626', o: '#ffb52e', j: '#27407a', w: '#cfd3e6' })
+
+export const dadi = texture([
+  '...gggggg...', '..ggggggggg.', '..gssssssgg.', '..skkskkssg.', '..ssssss..g.', '...sssyy....',
+  '..wwwyyyww..', '.wwwwywwwww.', '.wwwwwwwwws.', '.swwwwwwwss.', '..yywwwwyy..', '.wwwwwwwwww.',
+  '.wwwwwwwwww.', '.yyyyyyyyyy.',
+], { g: '#eceef5', s: '#a86e45', k: '#241a22', w: '#8a2be2', y: '#ffd23f' })
