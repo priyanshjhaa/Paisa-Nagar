@@ -1,0 +1,49 @@
+import type { P } from '../game/iso'
+
+/** Crisp text floating above the pixel canvas. */
+export class Labels {
+  private el = document.getElementById('labels')!
+  private pinned: { el: HTMLElement; at: () => P }[] = []
+  private talking?: HTMLElement
+  constructor(private toScreen: (p: P) => P) {}
+
+  private put(el: HTMLElement, p: P) {
+    const s = this.toScreen(p)
+    const half = el.offsetWidth / 2
+    const x = Math.max(half + 6, Math.min(innerWidth - half - 6, s.x))
+    el.style.transform = `translate(${x}px, ${s.y}px) translate(-50%, -100%)`
+  }
+  private make(cls: string, text: string) {
+    const el = document.createElement('div')
+    el.className = cls
+    el.textContent = text
+    this.el.append(el)
+    return el
+  }
+  pin(cls: string, text: string, at: () => P) {
+    const el = this.make(cls, text)
+    this.pinned.push({ el, at })
+    this.put(el, at())
+    return el
+  }
+  unpin(el: HTMLElement) {
+    this.pinned = this.pinned.filter((p) => p.el !== el)
+    el.remove()
+  }
+  say(text: string, at: () => P, ms = 2400) {
+    // one voice at a time, so bubbles never stack up
+    if (this.talking) this.unpin(this.talking)
+    const el = (this.talking = this.pin('bubble', text, at))
+    setTimeout(() => this.unpin(el), ms)
+  }
+  pop(text: string, p: P, kind: 'gain' | 'loss' | 'note' = 'note') {
+    const el = this.make('pop', '')
+    const inner = document.createElement('span')
+    inner.className = kind
+    inner.textContent = text
+    el.append(inner)
+    this.put(el, p)
+    setTimeout(() => el.remove(), 1900)
+  }
+  update() { for (const p of this.pinned) this.put(p.el, p.at()) }
+}
